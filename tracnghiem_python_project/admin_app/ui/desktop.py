@@ -272,9 +272,9 @@ class DesktopApp:
     def classes_render(self, data):
         rows, years = data
         filters = self.tools()
-        year = Choice(filters, [(None, 'Tất cả năm học'), *[(r['school_year_id'], year_name(r)) for r in years]])
+        year = Choice(filters, [(None, 'Tất cả năm học'), *[(r['school_year_id'], year_name(r)) for r in years]], width=14)
         year.pack(side='left', padx=(0, 10))
-        grade = Choice(filters, [(None, 'Tất cả khối'), *[(i, f'Khối {i}') for i in range(6, 13)]])
+        grade = Choice(filters, [(None, 'Tất cả khối'), *[(i, f'Khối {i}') for i in range(6, 13)]], width=11)
         grade.pack(side='left', padx=(0, 10))
         holder = ttk.Frame(self.content)
         holder.pack(fill='both', expand=True)
