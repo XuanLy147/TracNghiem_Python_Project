@@ -101,6 +101,64 @@ app.close()
         child = subprocess.run([sys.executable,'-B','-c',script],cwd=ROOT,capture_output=True,text=True,timeout=15)
         self.assertEqual(child.returncode,0,child.stderr)
 
+    def run_tk(self, script):
+        """Tcl stays in its own process; windows stay withdrawn."""
+        child = subprocess.run([sys.executable, '-B', '-X', 'utf8', '-c', script], cwd=ROOT, capture_output=True, text=True, encoding='utf-8', timeout=20)
+        self.assertEqual(child.returncode, 0, child.stderr)
+
+    def test_mouse_wheel_never_changes_a_choice(self):
+        self.run_tk('''import tkinter as tk
+from admin_app.ui.widgets import Form, Choice
+root=tk.Tk(); root.withdraw()
+form=Form(root,'Câu hỏi',lambda v,f:None); form.withdraw()
+answer=form.field('correct','Đáp án đúng',1,options=[(i,chr(65+i)) for i in range(4)])
+loose=Choice(root,[(1,'a'),(2,'b'),(3,'c')],selected=2); loose.pack()
+root.update()
+for widget in (answer,loose):
+    for delta in (-120,-120,120):
+        widget.event_generate('<MouseWheel>',delta=delta); root.update()
+assert form.values()['correct']==1, form.values()
+assert loose.value()==2, loose.value()
+root.destroy()
+''')
+
+    def test_closing_a_changed_form_asks_first(self):
+        self.run_tk('''import tkinter as tk
+from unittest.mock import patch
+from admin_app.ui.widgets import Form
+root=tk.Tk(); root.withdraw()
+cancelled=[]
+def build():
+    form=Form(root,'Câu hỏi',lambda v,f:None,on_cancel=lambda: cancelled.append(1)); form.withdraw()
+    form.field('text','Nội dung','Cũ',multiline=True)
+    form.field('name','Tên','A')
+    form.field('empty','Trống',options=[])
+    form.field('many','Nhiều',[2],options=[(1,'x'),(2,'y')],multiple=True)
+    return form
+ask='admin_app.ui.widgets.messagebox.askyesno'
+form=build()
+assert form.dirty() is False
+with patch(ask) as question:
+    form.request_close()
+    question.assert_not_called()
+assert not form.winfo_exists() and cancelled==[1]
+form=build()
+form.fields['name'][0].insert('end','B')
+assert form.dirty() is True
+with patch(ask,return_value=False) as question:
+    form.request_close()
+    assert 'Bỏ nội dung đang soạn?' in question.call_args.args
+    assert form.winfo_exists() and cancelled==[1]
+with patch(ask,return_value=True):
+    form.request_close()
+assert not form.winfo_exists() and cancelled==[1,1]
+form=build(); form.fields['text'][0].insert('1.0','Mới ')
+assert form.dirty() is True
+form.destroy()
+assert cancelled==[1,1], 'a successful save closes without the cancel callback'
+root.destroy()
+''')
+
     def test_scrollable_question_form_preserves_values_and_fixed_actions(self):
         script = '''import tkinter as tk
 from admin_app.ui.widgets import Form

@@ -1,6 +1,6 @@
 """Native, keyboard-accessible Tk widgets for local school management."""
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 NAVY, GOLD, GROUND, INK, MUTED = '#0D2340', '#C9972B', '#F4F7FB', '#14263D', '#526078'
 
@@ -36,6 +36,14 @@ class Choice(ttk.Combobox):
         index = next((i for i, (key, _) in enumerate(self.options) if key == selected), 0)
         if self.options:
             self.current(index)
+        self.bind('<MouseWheel>', self._wheel)
+
+    def _wheel(self, event):
+        """Scroll the surrounding form; ttk would silently change the selected value."""
+        form = self.winfo_toplevel()
+        if isinstance(form, Form):
+            form.scroll(event)
+        return 'break'
 
     def value(self):
         index = self.current()
@@ -74,7 +82,7 @@ class DataTable(ttk.Frame):
 
 class Form(tk.Toplevel):
     """Scrolls at small desktop sizes; save/cancel stay visible."""
-    def __init__(self, parent, title, on_submit, submit_label='Lưu', note=''):
+    def __init__(self, parent, title, on_submit, submit_label='Lưu', note='', on_cancel=None):
         super().__init__(parent)
         self.title(title)
         self.geometry(f"760x{min(740,parent.winfo_screenheight()-100)}")
@@ -82,7 +90,10 @@ class Form(tk.Toplevel):
         self.transient(parent)
         self.configure(bg=GROUND)
         self.fields = {}
+        self.initial = {}
         self.on_submit = on_submit
+        self.on_cancel = on_cancel
+        self.protocol('WM_DELETE_WINDOW', self.request_close)
         ttk.Label(self, text=title, font=('Segoe UI', 19, 'bold')).pack(anchor='w', padx=24, pady=(20, 8))
         if note:
             ttk.Label(self, text=note, style='Subtitle.TLabel', wraplength=680).pack(anchor='w', padx=24, pady=(0, 12))
@@ -90,7 +101,7 @@ class Form(tk.Toplevel):
         footer.pack(side='bottom', fill='x')
         self.submit = ttk.Button(footer, text=submit_label, style='Primary.TButton', command=self.save)
         self.submit.pack(side='right')
-        ttk.Button(footer, text='Hủy', command=self.destroy).pack(side='right', padx=8)
+        ttk.Button(footer, text='Hủy', command=self.request_close).pack(side='right', padx=8)
         self.feedback = ttk.Label(footer, text='', wraplength=400)
         self.feedback.pack(side='left', fill='x', expand=True)
         area = ttk.Frame(self)
@@ -104,10 +115,30 @@ class Form(tk.Toplevel):
         self.window = self.canvas.create_window((0, 0), window=self.body, anchor='nw')
         self.body.bind('<Configure>', lambda _: self.canvas.configure(scrollregion=self.canvas.bbox('all')))
         self.canvas.bind('<Configure>', lambda e: self.canvas.itemconfigure(self.window, width=e.width))
-        self.bind('<MouseWheel>', lambda e: self.canvas.yview_scroll(-int(e.delta / 120), 'units') if not isinstance(e.widget, (tk.Text, tk.Listbox)) else None)
-        self.bind('<Escape>', lambda _: self.destroy())
+        self.bind('<MouseWheel>', lambda e: self.scroll(e) if not isinstance(e.widget, (tk.Text, tk.Listbox)) else None)
+        self.bind('<Escape>', lambda _: self.request_close())
         self.bind('<Control-Return>', lambda _: self.save())
         self.after_idle(lambda: self.grab_set() if self.winfo_viewable() else None)
+
+    def scroll(self, event):
+        self.canvas.yview_scroll(-int(event.delta / 120), 'units')
+
+    def _read(self, key):
+        try:
+            return self.fields[key][1]()
+        except ValueError:
+            return None
+
+    def dirty(self):
+        return any(self._read(key) != value for key, value in self.initial.items())
+
+    def request_close(self):
+        """Every way out except a successful save; typed work is never dropped silently."""
+        if self.dirty() and not messagebox.askyesno('Đóng cửa sổ', 'Bỏ nội dung đang soạn?', parent=self):
+            return
+        self.destroy()
+        if self.on_cancel:
+            self.on_cancel()
 
     def field(self, key, label, value='', options=None, multiline=False, password=False, multiple=False, boolean=False):
         ttk.Label(self.body, text=label).pack(anchor='w', pady=(12, 5))
@@ -158,6 +189,7 @@ class Form(tk.Toplevel):
             widget.pack(fill='x')
             getter = widget.get
         self.fields[key] = (widget, getter)
+        self.initial[key] = self._read(key)
         # Tabbing to a lower input scrolls it into view without trapping focus.
         def reveal(_):
             self.update_idletasks()
