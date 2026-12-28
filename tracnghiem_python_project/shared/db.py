@@ -1,81 +1,41 @@
+"""MySQL connections shared by the web and desktop applications."""
+import logging
+import os
+import sys
 import mysql.connector
 from mysql.connector import Error
 
-# Cấu hình Database (Bạn hãy sửa lại 'user' và 'password' cho khớp với máy của bạn)
 DB_CONFIG = {
-    'host': 'localhost',
-    'database': 'tracnghiem_python',
-    'user': 'root',      # Thường mặc định trên XAMPP/WAMP là 'root'
-    'password': ''       # Thường mặc định trên XAMPP/WAMP là rỗng ('')
+    "host": os.getenv("DB_HOST", "127.0.0.1"),
+    "port": int(os.getenv("DB_PORT", "3306")),
+    "database": os.getenv("DB_NAME", "tracnghiem_python"),
+    "user": os.getenv("DB_USER", "root"),
+    "password": os.getenv("DB_PASSWORD", ""),
+    "connection_timeout": 5,
+    "charset": "utf8mb4",
+    # XAMPP is lax by default and silently cuts values that do not fit their column.
+    "sql_mode": "STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION",
 }
+logger = logging.getLogger(__name__)
+
+
+def connect():
+    """Strict API for web callers: a database failure must not look like no data."""
+    return mysql.connector.connect(**DB_CONFIG)
+
 
 def get_connection():
-    """Tạo và trả về đối tượng kết nối đến MySQL."""
+    """Keep the desktop application's existing None-on-failure contract."""
     try:
-        connection = mysql.connector.connect(**DB_CONFIG)
-        if connection.is_connected():
-            return connection
-    except Error as e:
-        print(f"Lỗi kết nối MySQL: {e}")
+        return connect()
+    except Error:
+        logger.error("Không thể kết nối MySQL.")
         return None
 
-def fetch_data(query, params=None):
-    """
-    Dùng cho các lệnh SELECT. 
-    Trả về danh sách các dòng dữ liệu dưới dạng Dictionary.
-    """
-    connection = get_connection()
-    if connection is None:
-        return []
 
-    try:
-        # dictionary=True giúp kết quả trả về dạng {'cột': 'giá trị'} cực kỳ dễ đọc
-        cursor = connection.cursor(dictionary=True)
-        cursor.execute(query, params or ())
-        result = cursor.fetchall()
-        return result
-    except Error as e:
-        print(f"Lỗi khi thực thi SELECT: {e}")
-        return []
-    finally:
-        if connection.is_connected():
-            cursor.close()
-            connection.close()
-
-def execute_query(query, params=None, return_lastrowid=False):
-    """
-    Dùng cho các lệnh INSERT, UPDATE, DELETE.
-    Trả về True nếu thành công, False nếu thất bại.
-    Nếu return_lastrowid=True, trả về ID của dòng vừa chèn (dùng cho AUTO_INCREMENT).
-    """
-    connection = get_connection()
-    if connection is None:
-        return False if not return_lastrowid else None
-
-    try:
-        cursor = connection.cursor()
-        cursor.execute(query, params or ())
-        connection.commit() # Bắt buộc phải commit thì dữ liệu mới lưu vào DB
-        if return_lastrowid:
-            return cursor.lastrowid
-        return True
-    except Error as e:
-        print(f"Lỗi khi thực thi thao tác dữ liệu (Thêm/Sửa/Xóa): {e}")
-        return False if not return_lastrowid else None
-    finally:
-        if connection.is_connected():
-            cursor.close()
-            connection.close()
-
-# ==========================================
-# KHU VỰC TEST CODE ĐỘC LẬP
-# ==========================================
 if __name__ == "__main__":
-    print("Đang kiểm tra kết nối Database...")
-    conn = get_connection()
-    
-    if conn:
-        print("=> KẾT NỐI THÀNH CÔNG!")
-        conn.close()
-    else:
-        print("=> KẾT NỐI THẤT BẠI. Vui lòng kiểm tra lại DB_CONFIG hoặc xem MySQL đã bật chưa.")
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    connection = get_connection()
+    print("Kết nối thành công." if connection else "Không thể kết nối MySQL. Kiểm tra cấu hình DB_*.")
+    if connection:
+        connection.close()

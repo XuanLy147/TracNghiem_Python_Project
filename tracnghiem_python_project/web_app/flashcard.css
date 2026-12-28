@@ -1,0 +1,8 @@
+.flashcard {max-width:760px;min-height:300px;margin:0 auto;padding:32px;display:flex;flex-direction:column;justify-content:center;gap:16px;background:#fff;border:1px solid #bfd3fb;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,0.04);}
+.flashcard.flipped {background:#f0fdf4;border-color:#16a34a;}
+.flashcard h2 {margin:0;padding:0;font-size:24px;line-height:1.5;font-weight:600;color:#111827;white-space:pre-wrap;overflow-wrap:anywhere;}
+.flashcard ol {margin:0;padding-left:28px;font-size:18px;line-height:1.7;color:#374151;}.flashcard li {white-space:pre-wrap;overflow-wrap:anywhere;}
+.flashcard-label {margin:0;font-size:15px;font-weight:600;color:#526078;}
+.flashcard-answer {margin:0;font-size:24px;line-height:1.5;font-weight:700;color:#15803d;white-space:pre-wrap;overflow-wrap:anywhere;}
+.st-key-card_controls {max-width:760px;margin:0 auto;}
+@media(max-width:640px) {.flashcard {min-height:240px;padding:20px;}.flashcard h2,.flashcard-answer {font-size:20px;}.flashcard ol {font-size:16px;}}
