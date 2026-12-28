@@ -1,0 +1,570 @@
+"""Real MySQL integration tests in an isolated, generated test database.
+
+Set RUN_MYSQL_TESTS=1 to enable. No tables or rows in the configured application
+database are touched; the temporary database is created and removed by this test.
+"""
+from contextlib import closing
+from pathlib import Path
+import os
+import re
+import sys
+import unittest
+from unittest.mock import patch
+from uuid import uuid4
+from mysql.connector import IntegrityError
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "web_app"))
+sys.path.insert(0, str(ROOT))
+from shared.db import DB_CONFIG, connect
+from database.migrate_web import migrate
+from database.migrate_school import migrate as migrate_school
+from database.migrate_learning import migrate as migrate_learning
+import learning_repository as learning
+from shared import school
+from shared.passwords import hash_password
+from exam.engine import create_attempt, freeze_attempt
+from repository import AccountExists, Error, authenticate, attempt_result, history, load_questions, question_count, register_student, save_submission
+
+
+@unittest.skipUnless(os.getenv("RUN_MYSQL_TESTS") == "1", "Set RUN_MYSQL_TESTS=1 for isolated MySQL integration tests")
+class MySQLWorkflowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import mysql.connector
+        cls.database_name = "tracnghiem_test_" + uuid4().hex[:16]
+        config = {k: v for k, v in DB_CONFIG.items() if k != "database"}
+        cls.server_config = config
+        with closing(mysql.connector.connect(**config)) as connection, closing(connection.cursor()) as cursor:
+            cursor.execute(f"CREATE DATABASE `{cls.database_name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
+        cls.config_patch = patch.dict(DB_CONFIG, {"database": cls.database_name})
+        cls.config_patch.start()
+        try:
+            schema = (ROOT / "database" / "tracnghiem_python2.sql").read_text(encoding="utf-8")
+            schema = re.sub(r"--[^\n]*", "", schema)
+            with closing(connect()) as connection, closing(connection.cursor()) as cursor:
+                for statement in schema.split(";"):
+                    if statement.strip().startswith("CREATE TABLE"):
+                        cursor.execute(statement)
+                connection.commit()
+            migrate()
+            migrate()
+            migrate_school()
+            migrate_school()
+            migrate_learning()
+            migrate_learning()
+        except Exception:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        import mysql.connector
+        cls.config_patch.stop()
+        if not re.fullmatch(r"tracnghiem_test_[0-9a-f]{16}", cls.database_name):
+            raise RuntimeError("Refusing to remove a database outside the generated test namespace")
+        with closing(mysql.connector.connect(**cls.server_config)) as connection, closing(connection.cursor()) as cursor:
+            cursor.execute(f"DROP DATABASE `{cls.database_name}`")
+
+    def register(self):
+        username = "test_" + uuid4().hex[:12]
+        student_id = register_student(username, "Password123!", "Học viên kiểm thử")
+        return student_id, username
+
+    def bank(self):
+        with closing(connect()) as connection, closing(connection.cursor()) as cursor:
+            cursor.execute("INSERT INTO subjects(subject_name) VALUES(%s)", ("Môn kiểm thử " + uuid4().hex[:8],))
+            subject_id = cursor.lastrowid
+            cursor.executemany("""INSERT INTO questions (subject_id,difficulty_level,question_content,option_a,option_b,option_c,option_d,correct_option)
+                VALUES(%s,'EASY',%s,'Một','Hai','Ba','Bốn','B')""", [(subject_id, f"Câu hỏi {i}") for i in range(3)])
+            connection.commit()
+        return subject_id
+
+    def submission(self, student_id, subject_id):
+        questions = load_questions(subject_id, "EASY", 3)
+        attempt = create_attempt(questions, 60, now=100,
+            context={"student_id": student_id, "subject_id": subject_id, "subject_name": "Môn kiểm thử", "difficulty": "EASY"})
+        attempt["answers"] = [questions[0]["correct"], None, (questions[2]["correct"] + 1) % 4]
+        return freeze_attempt(attempt, "manual", now=120)
+
+    def test_registration_login_duplicates_and_password_hash(self):
+        student_id, username = self.register()
+        self.assertEqual(authenticate(username, "Password123!")["student_id"], student_id)
+        self.assertIsNone(authenticate(username, "wrong"))
+        self.assertIsNone(authenticate("' OR 1=1 --", "anything"))
+        with self.assertRaises(AccountExists):
+            register_student(username, "Password123!", "Tên khác")
+        with closing(connect()) as connection, closing(connection.cursor()) as cursor:
+            cursor.execute("SELECT password_hash FROM students WHERE student_id=%s", (student_id,))
+            self.assertTrue(cursor.fetchone()[0].startswith("$2b$"))
+
+    def test_legacy_plaintext_password_is_upgraded(self):
+        username = "old_" + uuid4().hex[:10]
+        with closing(connect()) as connection, closing(connection.cursor()) as cursor:
+            cursor.execute("INSERT INTO students(username,password_hash,full_name) VALUES(%s,'123','Học viên cũ')", (username,))
+            connection.commit()
+        self.assertIsNotNone(authenticate(username, "123"))
+        self.assertIsNotNone(authenticate(username, "123"))
+        with closing(connect()) as connection, closing(connection.cursor()) as cursor:
+            cursor.execute("SELECT password_hash FROM students WHERE username=%s", (username,))
+            self.assertTrue(cursor.fetchone()[0].startswith("$2b$"))
+
+    def test_submission_history_snapshot_access_and_idempotency(self):
+        student_id, _ = self.register()
+        another_student, _ = self.register()
+        subject_id = self.bank()
+        self.assertEqual(question_count(subject_id, "EASY"), 3)
+        with self.assertRaises(ValueError):
+            load_questions(subject_id, "EASY", 4)
+        result = self.submission(student_id, subject_id)
+        saved = save_submission(result, student_id)
+        retry = save_submission({**result, "score": 10}, student_id)
+        self.assertEqual(retry["attempt_id"], saved["attempt_id"])
+        self.assertEqual(retry["score"], result["score"])
+        self.assertEqual(len(history(student_id)), 1)
+        self.assertEqual(history(another_student), [])
+        self.assertIsNone(attempt_result(another_student, saved["attempt_id"]))
+        with self.assertRaises(ValueError):
+            save_submission(result, another_student)
+        with closing(connect()) as connection, closing(connection.cursor()) as cursor:
+            cursor.execute("SELECT student_choice,is_correct FROM attempt_details WHERE attempt_id=%s ORDER BY detail_id", (saved["attempt_id"],))
+            details = cursor.fetchall()
+            self.assertEqual(details[0], ("B", 1))
+            self.assertEqual(details[1], ("UNANSWERED", 0))
+            self.assertEqual(len(details), 3)
+            cursor.execute("UPDATE questions SET question_content='Nội dung mới' WHERE subject_id=%s", (subject_id,))
+            connection.commit()
+        snapshot = attempt_result(student_id, saved["attempt_id"])
+        self.assertEqual(snapshot["details"][0]["text"], result["details"][0]["text"])
+
+    def test_failed_detail_insert_rolls_back_whole_attempt(self):
+        student_id, _ = self.register()
+        result = self.submission(student_id, self.bank())
+        result["details"][0]["question_id"] = -999999
+        with self.assertRaises(Error):
+            save_submission(result, student_id)
+        self.assertEqual(history(student_id), [])
+
+    def school_admin(self):
+        username = "admin_" + uuid4().hex[:12]
+        with closing(connect()) as connection, closing(connection.cursor()) as cursor:
+            cursor.execute("INSERT INTO admins(username,password_hash) VALUES(%s,%s)",
+                           (username, hash_password("Admin123!")))
+            connection.commit()
+        return school.authenticate_account("admin", username, "Admin123!")
+
+    def teacher(self, admin):
+        username = "teacher_" + uuid4().hex[:10]
+        identifier = school.create_teacher(admin, username, "Teacher123!", "Giáo viên kiểm thử")
+        teacher = school.authenticate_account("teacher", username, "Teacher123!")
+        self.assertEqual(teacher.account_id, identifier)
+        self.assertFalse(hasattr(teacher, "password_hash"))
+        return teacher
+
+    def test_school_teacher_class_scope_and_student_scope(self):
+        admin = self.school_admin()
+        teacher, another_teacher = self.teacher(admin), self.teacher(admin)
+        year = school.create_school_year(admin, 2026)
+        self.assertEqual(school.create_school_year(admin, 2026), year)
+        class_a = school.create_class(admin, year, 6, "6A_" + uuid4().hex[:8])
+        class_b = school.create_class(admin, year, 10, "10A_" + uuid4().hex[:8])
+        subject = self.bank()
+        student_id, username = self.register()
+        student = school.authenticate_account("student", username, "Password123!")
+        enrollment = school.enroll_student(admin, class_a, student_id)
+        self.assertEqual(school.enroll_student(admin, class_a, student_id), enrollment)
+        with self.assertRaises(school.AccessDenied):
+            school.class_roster(teacher, class_a)
+        school.assign_teacher(admin, class_a, subject, teacher.account_id)
+        school.assign_teacher(admin, class_a, subject, teacher.account_id)
+        school.assign_teacher(admin, class_b, subject, another_teacher.account_id)
+        self.assertEqual([row["class_id"] for row in school.classes_for(teacher)], [class_a])
+        self.assertEqual([row["class_id"] for row in school.classes_for(student)], [class_a])
+        self.assertEqual([row["student_id"] for row in school.class_roster(teacher, class_a)], [student_id])
+        self.assertEqual(len(school.teaching_for(teacher, class_a)), 1)
+        self.assertEqual(school.teaching_for(teacher, class_b), [])
+        for actor in (teacher, another_teacher, student):
+            with self.assertRaises(school.AccessDenied):
+                school.create_school_year(actor, 2029)
+        with self.assertRaises(school.AccessDenied):
+            school.class_roster(teacher, class_b)
+        with self.assertRaises(school.AccessDenied):
+            school.class_roster(student, class_a)
+
+    def test_school_new_year_keeps_old_enrollment_and_attempt(self):
+        admin = self.school_admin()
+        year = school.create_school_year(admin, 2030)
+        next_year = school.create_school_year(admin, 2031)
+        first = school.create_class(admin, year, 6, "6A_" + uuid4().hex[:8])
+        other = school.create_class(admin, year, 6, "6B_" + uuid4().hex[:8])
+        following = school.create_class(admin, next_year, 7, "7A_" + uuid4().hex[:8])
+        student_id, username = self.register()
+        school.enroll_student(admin, first, student_id)
+        with self.assertRaises(school.SchoolConflict):
+            school.enroll_student(admin, other, student_id)
+        saved = save_submission(self.submission(student_id, self.bank()), student_id)
+        school.enroll_student(admin, following, student_id)
+        student = school.authenticate_account("student", username, "Password123!")
+        self.assertEqual([row["class_id"] for row in school.classes_for(student)], [following, first])
+        self.assertEqual(history(student_id)[0]["attempt_id"], saved["attempt_id"])
+        self.assertEqual(attempt_result(student_id, saved["attempt_id"])["score"], saved["score"])
+        # The composite foreign key blocks a class from being paired with another year.
+        with self.assertRaises(Error):
+            with school.transaction() as cursor:
+                cursor.execute("INSERT INTO class_enrollments(student_id,class_id,school_year_id) VALUES(%s,%s,%s)",
+                               (student_id, first, next_year))
+
+    def test_school_disabled_teacher_and_role_namespaces(self):
+        admin = self.school_admin()
+        teacher = self.teacher(admin)
+        self.assertIsNone(school.authenticate_account("admin", teacher.username, "Teacher123!"))
+        self.assertIsNone(school.authenticate_account("teacher", teacher.username, "wrong"))
+        self.assertIsNone(school.authenticate_account("teacher", "' OR 1=1 --", "Teacher123!"))
+        school.set_teacher_active(admin, teacher.account_id, False)
+        self.assertIsNone(school.authenticate_account("teacher", teacher.username, "Teacher123!"))
+        with self.assertRaises(school.AccessDenied):
+            school.classes_for(teacher)
+        school.set_teacher_active(admin, teacher.account_id, True)
+        self.assertIsNotNone(school.authenticate_account("teacher", teacher.username, "Teacher123!"))
+        with self.assertRaises(school.SchoolConflict):
+            school.create_teacher(admin, teacher.username, "Teacher123!", "Giáo viên khác")
+        self.assertTrue(any(row["teacher_id"] == teacher.account_id for row in school.teachers(admin)))
+
+    def test_school_invalid_references_do_not_create_partial_rows(self):
+        admin = self.school_admin()
+        teacher = self.teacher(admin)
+        year = school.create_school_year(admin, 2040)
+        class_name = "12A_" + uuid4().hex[:8]
+        classroom = school.create_class(admin, year, 12, class_name)
+        with self.assertRaises(school.SchoolConflict):
+            school.create_class(admin, year, 12, class_name)
+        with self.assertRaises(ValueError):
+            school.create_class(admin, 2_147_483_647, 12, "MissingYear")
+        with self.assertRaises(ValueError):
+            school.assign_teacher(admin, classroom, 2_147_483_647, teacher.account_id)
+        self.assertEqual(school.teaching_for(admin, classroom), [])
+        with self.assertRaises(ValueError):
+            school.enroll_student(admin, classroom, 2_147_483_647)
+        self.assertEqual(school.class_roster(admin, classroom), [])
+        # Core table constraints also apply to callers outside the service.
+        with self.assertRaises(Error):
+            with school.transaction() as cursor:
+                cursor.execute("INSERT INTO school_classes(school_year_id,grade,class_name) VALUES(%s,5,'InvalidGrade')", (year,))
+
+    def learning_fixture(self, release="after_close", max_attempts=1, score_policy="best"):
+        admin = self.school_admin()
+        teacher = self.teacher(admin)
+        year = school.create_school_year(admin, 2050)
+        classroom = school.create_class(admin, year, 6, "6A_" + uuid4().hex[:8])
+        subject = self.bank()
+        school.assign_teacher(admin, classroom, subject, teacher.account_id)
+        student_id, username = self.register()
+        school.enroll_student(admin, classroom, student_id)
+        topic = learning.create_topic(teacher, subject, 6, "Chương kiểm thử", "Chủ đề " + uuid4().hex[:6])
+        questions = [learning.create_question(teacher, topic, f"Câu kiểm thử {i}", ["Một", "Hai", "Ba", "Bốn"], 1, "EASY", "Đáp án được duyệt là Hai.") for i in range(2)]
+        for qid in questions:
+            learning.approve_question(teacher, qid, 1)
+        with patch("learning_repository.time.time", return_value=1000):
+            assignment = learning.publish_assignment(teacher, "Bài kiểm thử", [classroom], questions, 900, 2000, 120,
+                                                      max_attempts, score_policy, release, True)
+        return admin, teacher, student_id, subject, classroom, topic, questions, assignment
+
+    def correct_answers(self, run_id):
+        import json
+        with closing(connect()) as connection, closing(connection.cursor()) as cursor:
+            cursor.execute("SELECT payload FROM exam_sessions WHERE run_id=%s", (run_id,))
+            return [q["correct"] for q in json.loads(cursor.fetchone()[0])["questions"]]
+
+    def test_desktop_student_crud_password_preservation_and_role_guard(self):
+        from admin_app.services import DesktopService
+        admin = self.school_admin()
+        desktop = DesktopService(admin)
+        teacher = DesktopService(self.teacher(admin))
+        name = 'local_' + uuid4().hex[:12]
+        sid = desktop.save_student(None, name, 'Học sinh local', 'Password123!')
+        desktop.save_student(sid, name, 'Tên đã sửa', '')
+        self.assertEqual(authenticate(name, 'Password123!')['student_id'], sid)
+        self.assertEqual(desktop.students(name)[0]['full_name'], 'Tên đã sửa')
+        with self.assertRaises(school.AccessDenied):
+            teacher.students(name)
+        with self.assertRaises(school.AccessDenied):
+            teacher.save_student(sid, name, 'Không được sửa', '')
+        year = school.create_school_year(admin, 2051)
+        classroom = school.create_class(admin, year, 6, 'Local_' + uuid4().hex[:8])
+        school.enroll_student(admin, classroom, sid)
+        with self.assertRaisesRegex(ValueError, 'bảo toàn lịch sử'):
+            desktop.delete_student(sid)
+        self.assertIsNotNone(authenticate(name, 'Password123!'))
+        # Legacy quiz_attempts has ON DELETE CASCADE: the local service must
+        # explicitly preserve that history even without any school enrollment.
+        legacy_sid, legacy_name = self.register()
+        legacy_subject = self.bank()
+        save_submission(self.submission(legacy_sid, legacy_subject), legacy_sid)
+        with self.assertRaisesRegex(ValueError, 'bảo toàn lịch sử'):
+            desktop.delete_student(legacy_sid)
+        self.assertEqual(len(history(legacy_sid)), 1)
+
+    def test_desktop_legacy_excel_is_atomic_and_teacher_cannot_import(self):
+        from admin_app.services import DesktopService
+        from io import BytesIO
+        from openpyxl import Workbook
+        admin = self.school_admin()
+        desktop = DesktopService(admin)
+        subject = self.bank()
+        headers = ['subject_id','difficulty_level','question_content','option_a','option_b','option_c','option_d','correct_option']
+        def workbook(rows):
+            book = Workbook()
+            book.active.append(headers)
+            for row in rows:
+                book.active.append(row)
+            stream = BytesIO()
+            book.save(stream)
+            book.close()
+            return stream.getvalue()
+        valid = [subject, 'EASY', 'Câu Excel local', 'Một', 'Hai', 'Ba', 'Bốn', 'B']
+        invalid_fk = [2_147_483_647, *valid[1:]]
+        before = len(desktop.legacy_questions(subject))
+        with self.assertRaises(IntegrityError):
+            desktop.import_legacy(workbook([valid, invalid_fk]))
+        self.assertEqual(len(desktop.legacy_questions(subject)), before)
+        with self.assertRaises(school.AccessDenied):
+            DesktopService(self.teacher(admin)).import_legacy(workbook([valid]))
+        self.assertEqual(desktop.import_legacy(workbook([valid])), 1)
+        self.assertEqual(len(desktop.legacy_questions(subject)), before+1)
+        with self.assertRaises(ValueError):
+            desktop.import_legacy(workbook([[subject,'EASY','=1+1',*valid[3:]]]))
+
+    def test_desktop_publish_student_web_submit_local_report_share_database(self):
+        from admin_app.services import DesktopService
+        admin, teacher, student_id, subject, classroom, topic, questions, _ = self.learning_fixture()
+        desktop = DesktopService(teacher)
+        desktop.ready()
+        with patch('learning_repository.time.time', return_value=1000):
+            assignment = desktop.publish('Local → web', [classroom], questions, '1970-01-01 07:15', '1970-01-01 07:33', '2', '1', 'best', 'immediate', False)
+            run = learning.start_assignment(student_id, assignment)
+            learning.save_answer(student_id, run['id'], 0, self.correct_answers(run['id'])[0])
+            learning.submit_run(student_id, run['id'])
+            report, help_rows, feedback = desktop.report(assignment)
+            self.assertEqual(report['students'][0]['score'], 5.0)
+            self.assertEqual(report['students'][0]['status'], 'Đã nộp')
+            self.assertEqual(help_rows, [])
+        school.unassign_teacher(admin, classroom, subject, teacher.account_id)
+        with self.assertRaises(school.AccessDenied):
+            desktop.report(assignment)
+
+    def test_learning_assignment_e2e_snapshot_release_and_scope(self):
+        admin, teacher, student_id, _, classroom, topic, questions, assignment = self.learning_fixture()
+        stranger, _ = self.register()
+        with patch("learning_repository.time.time", return_value=1000):
+            with self.assertRaises(school.AccessDenied):
+                learning.start_assignment(stranger, assignment)
+            run = learning.start_assignment(student_id, assignment)
+            self.assertEqual(learning.start_assignment(student_id, assignment)["id"], run["id"])
+            self.assertNotIn("correct", run["questions"][0])
+            self.assertNotIn("explanation", run["questions"][0])
+            correct = self.correct_answers(run["id"])
+            learning.save_answer(student_id, run["id"], 0, correct[0], current=1)
+            restored = learning.get_run(student_id, run["id"])
+            self.assertEqual(restored["answers"], [correct[0], None])
+            self.assertEqual(restored["current"], 1)
+            with self.assertRaises(school.AccessDenied):
+                learning.get_run(stranger, run["id"])
+            submitted = learning.submit_run(student_id, run["id"])
+            self.assertIsNone(submitted["result"])
+            self.assertEqual(submitted["questions"], [])
+            self.assertIsNone(learning.submit_run(student_id, run["id"])["result"])
+            report = learning.assignment_report(teacher, assignment)
+            self.assertEqual(report["students"][0]["score"], 5.0)
+            self.assertEqual(report["students"][0]["completed_count"], 1)
+            learning.update_question(teacher, questions[0], 1, "Nội dung đã thay", ["A", "B", "C", "D"], 0, "EASY", "Lời giải thay đổi")
+            with self.assertRaises(school.SchoolConflict):
+                learning.approve_question(teacher, questions[0], 1)
+        with patch("learning_repository.time.time", return_value=2001):
+            result = learning.get_run(student_id, run["id"])["result"]
+            self.assertEqual(result["score"], 5.0)
+            self.assertEqual(result["details"][0]["text"], "Câu kiểm thử 0")
+            self.assertEqual(len(learning.student_assignments(student_id)), 1)
+            self.assertEqual(learning.student_assignments(stranger), [])
+        school.unassign_teacher(admin, classroom, report["assignment"].get("subject_id", learning.staff_result(teacher, assignment, run["id"])["subject_id"]), teacher.account_id)
+        with self.assertRaises(school.AccessDenied):
+            learning.assignment_report(teacher, assignment)
+
+    def test_learning_late_answer_worker_idempotency_and_practice_history(self):
+        _, _, student_id, subject, _, _, _, assignment = self.learning_fixture(release="immediate")
+        with patch("learning_repository.time.time", return_value=1000):
+            run = learning.start_assignment(student_id, assignment)
+            correct = self.correct_answers(run["id"])
+            learning.save_answer(student_id, run["id"], 0, correct[0])
+        with patch("learning_repository.time.time", return_value=1121):
+            late = learning.save_answer(student_id, run["id"], 1, correct[1])
+            self.assertEqual(late["result"]["score"], 5.0)
+            self.assertEqual(late["result"]["reason"], "timeout")
+            self.assertEqual(learning.expire_due_sessions(), 0)
+        with patch("learning_repository.time.time", return_value=1200):
+            practice = learning.start_practice(student_id, subject, "EASY", 2, 60)
+            correct = self.correct_answers(practice["id"])
+            learning.save_answer(student_id, practice["id"], 0, correct[0])
+            self.assertEqual(learning.resume_practice(student_id)["id"], practice["id"])
+        with patch("learning_repository.time.time", return_value=1261):
+            self.assertEqual(learning.expire_due_sessions(), 1)
+            self.assertEqual(learning.expire_due_sessions(), 0)
+            self.assertEqual(learning.get_run(student_id, practice["id"])["result"]["score"], 5.0)
+            self.assertEqual(len(history(student_id)), 1)
+            self.assertEqual(learning.submit_run(student_id, practice["id"])["result"]["attempt_id"], history(student_id)[0]["attempt_id"])
+
+    def test_learning_attempt_limits_policies_and_concurrent_resume(self):
+        from concurrent.futures import ThreadPoolExecutor
+        _, teacher, student_id, _, _, _, _, assignment = self.learning_fixture(release="immediate", max_attempts=2, score_policy="latest")
+        with patch("learning_repository.time.time", return_value=1000):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                runs = list(pool.map(lambda _: learning.start_assignment(student_id, assignment), range(2)))
+            self.assertEqual(runs[0]["id"], runs[1]["id"])
+            first = runs[0]
+            correct = self.correct_answers(first["id"])
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                list(pool.map(lambda index: learning.save_answer(student_id, first["id"], index, correct[index]), range(2)))
+            self.assertEqual(learning.submit_run(student_id, first["id"])["result"]["score"], 10)
+            second = learning.start_assignment(student_id, assignment)
+            self.assertNotEqual(second["id"], first["id"])
+            self.assertEqual(learning.submit_run(student_id, second["id"])["result"]["score"], 0)
+            with self.assertRaises(ValueError):
+                learning.start_assignment(student_id, assignment)
+            report = learning.assignment_report(teacher, assignment)["students"][0]
+            self.assertEqual(report["score"], 0)
+            self.assertEqual(report["completed_count"], 2)
+
+    def test_learning_draft_and_cross_grade_scope(self):
+        admin, teacher, _, subject, classroom, topic, _, _ = self.learning_fixture()
+        draft = learning.create_question(teacher, topic, "Chưa duyệt", ["A", "B", "C", "D"], 0, "EASY", "Lời giải")
+        with patch("learning_repository.time.time", return_value=1000), self.assertRaises(ValueError):
+            learning.publish_assignment(teacher, "Đề", [classroom], [draft], 900, 2000, 120)
+        with self.assertRaises(school.AccessDenied):
+            learning.create_topic(teacher, subject, 12, "Chương", "Sai phạm vi")
+        another = self.teacher(admin)
+        with self.assertRaises(school.AccessDenied):
+            learning.bank_questions(another, topic)
+
+    def test_excel_preview_is_redacted_and_import_is_atomic(self):
+        from io import BytesIO
+        from openpyxl import Workbook
+        from shared import school_import
+        admin, _, student_id, _, classroom, _, _, _ = self.learning_fixture()
+        def upload(rows):
+            workbook = Workbook()
+            workbook.active.append(["username", "full_name", "password"])
+            for row in rows:
+                workbook.active.append(row)
+            stream = BytesIO()
+            workbook.save(stream)
+            return stream.getvalue()
+        username = "import_" + uuid4().hex[:10]
+        valid = [username, "Học sinh nhập thử", "Import123!"]
+        bad = upload([valid, ["invalid name", "Tên", "short"]])
+        preview = school_import.preview_import(admin, classroom, bad)
+        self.assertNotIn("password", preview[0])
+        self.assertTrue(preview[1]["errors"])
+        with self.assertRaises(ValueError):
+            school_import.import_students(admin, classroom, bad)
+        self.assertIsNone(authenticate(username, "Import123!"))
+        good = upload([valid])
+        self.assertEqual(school_import.import_students(admin, classroom, good)["created"], 1)
+        self.assertIsNotNone(authenticate(username, "Import123!"))
+        self.assertEqual(school_import.import_students(admin, classroom, good)["unchanged"], 1)
+        self.assertTrue(school_import.preview_import(admin, classroom, upload([[username, "Một người khác", ""]]))[0]["errors"])
+        formula = upload([["formula_" + uuid4().hex[:6], "=1+2", "Import123!"]])
+        self.assertTrue(school_import.preview_import(admin, classroom, formula)[0]["errors"])
+
+    def test_study_marks_help_and_topic_practice_are_scoped(self):
+        _, teacher, student_id, _, _, topic, _, assignment = self.learning_fixture(release="immediate")
+        stranger, _ = self.register()
+        with patch("learning_repository.time.time", return_value=1000):
+            run = learning.start_assignment(student_id, assignment)
+            with self.assertRaises(school.AccessDenied):
+                learning.set_study_mark(student_id, run["id"], 0, "bookmarked", True)
+            learning.submit_run(student_id, run["id"])
+            learning.set_study_mark(student_id, run["id"], 0, "needs_help", True)
+            self.assertEqual(len(learning.help_requests(teacher, assignment)), 1)
+            learning.set_study_mark(student_id, run["id"], 0, "understood", True)
+            self.assertEqual(learning.help_requests(teacher, assignment), [])
+            items = learning.study_items(student_id)
+            self.assertEqual(len(items), 2)
+            self.assertTrue(items[0]["understood"])
+            self.assertEqual(learning.topic_progress(student_id)[0]["correct"], 0)
+            with self.assertRaises(school.AccessDenied):
+                learning.start_topic_practice(stranger, topic)
+            practice = learning.start_topic_practice(student_id, topic)
+            self.assertTrue(practice["practice_mode"])
+            self.assertTrue(practice["ai_enabled"])
+            correct = self.correct_answers(practice["id"])
+            for i, answer in enumerate(correct):
+                learning.save_answer(student_id, practice["id"], i, answer)
+            self.assertEqual(learning.submit_run(student_id, practice["id"])["result"]["score"], 10)
+            self.assertEqual(learning.topic_progress(student_id)[0]["correct"], 2)
+            self.assertEqual(history(student_id), [])  # Curated IDs never enter legacy question FKs.
+
+    def test_ai_release_cache_quota_and_feedback_ownership(self):
+        import ai_tutor
+        import json
+        _, teacher, student_id, _, _, _, _, assignment = self.learning_fixture()
+        stranger, _ = self.register()
+        config = {"AI_TUTOR_ENABLED": "1", "OPENAI_API_KEY": "unused-test-key", "OPENAI_MODEL": "unit-test-model", "AI_DAILY_REQUEST_LIMIT": "1"}
+        with patch.dict(os.environ, config), patch("ai_tutor._request_openai", return_value=("Lời giải mô phỏng", 42)) as provider:
+            with patch("learning_repository.time.time", return_value=1000):
+                run = learning.start_assignment(student_id, assignment)
+                learning.submit_run(student_id, run["id"])
+                with self.assertRaises(school.AccessDenied):
+                    ai_tutor.explain(student_id, run["id"], 0)
+                provider.assert_not_called()
+            with patch("learning_repository.time.time", return_value=2001):
+                first = ai_tutor.explain(student_id, run["id"], 0)
+                cached = ai_tutor.explain(student_id, run["id"], 0)
+                self.assertTrue(cached["cached"])
+                self.assertEqual(cached["request_id"], first["request_id"])
+                self.assertEqual(provider.call_count, 1)
+                context = provider.call_args.args[1]
+                self.assertNotIn("student_id", context)
+                self.assertNotIn("run_id", context)
+                self.assertNotIn("full_name", context)
+                self.assertEqual(context["grade"], 6)
+                with self.assertRaises(ai_tutor.AIUnavailable):
+                    ai_tutor.explain(student_id, run["id"], 1)
+                with self.assertRaises(school.AccessDenied):
+                    ai_tutor.report_answer(stranger, first["request_id"], "Không thuộc tài khoản")
+                ai_tutor.report_answer(student_id, first["request_id"], "Cần kiểm tra bước thứ hai")
+                self.assertEqual(len(ai_tutor.feedback_for_assignment(teacher, assignment)), 1)
+                provider.assert_called_once()
+
+    def test_ai_failed_request_and_crash_reservations_recover(self):
+        import ai_tutor
+        _, _, student_id, _, _, _, _, assignment = self.learning_fixture(release="immediate")
+        config = {"AI_TUTOR_ENABLED": "1", "OPENAI_API_KEY": "unused-test-key", "OPENAI_MODEL": "unit-test-model", "AI_DAILY_REQUEST_LIMIT": "3"}
+        with patch.dict(os.environ, config), patch("learning_repository.time.time", return_value=1000):
+            run = learning.start_assignment(student_id, assignment)
+            learning.submit_run(student_id, run["id"])
+            with patch("ai_tutor._request_openai", side_effect=RuntimeError("private-api-secret")):
+                with self.assertRaises(ai_tutor.AIUnavailable) as raised:
+                    ai_tutor.explain(student_id, run["id"], 0)
+                self.assertNotIn("private-api-secret", str(raised.exception))
+            with patch("ai_tutor._request_openai", side_effect=SystemExit):
+                with self.assertRaises(SystemExit):
+                    ai_tutor.explain(student_id, run["id"], 0)
+        with patch.dict(os.environ, config), patch("learning_repository.time.time", return_value=1181), patch("ai_tutor._request_openai", return_value=("Đã phục hồi", 10)):
+            self.assertEqual(ai_tutor.explain(student_id, run["id"], 0)["answer"], "Đã phục hồi")
+            with closing(connect()) as connection, closing(connection.cursor()) as cursor:
+                cursor.execute("SELECT reserved_tokens FROM school_ai_usage")
+                self.assertTrue(all(row[0] == 0 for row in cursor.fetchall()))
+
+    def test_ai_hint_only_during_owned_curated_practice(self):
+        import ai_tutor
+        _, _, student_id, _, _, topic, _, assignment = self.learning_fixture(release="immediate")
+        config = {"AI_TUTOR_ENABLED": "1", "OPENAI_API_KEY": "unused-test-key", "OPENAI_MODEL": "unit-test-model"}
+        with patch.dict(os.environ, config), patch("learning_repository.time.time", return_value=1000), patch("ai_tutor._request_openai", return_value=("Gợi ý mô phỏng", 10)) as provider:
+            formal = learning.start_assignment(student_id, assignment)
+            with self.assertRaises(school.AccessDenied):
+                ai_tutor.explain(student_id, formal["id"], 0, mode="hint")
+            provider.assert_not_called()
+            learning.submit_run(student_id, formal["id"])
+            practice = learning.start_topic_practice(student_id, topic)
+            self.assertEqual(ai_tutor.explain(student_id, practice["id"], 0, mode="hint")["answer"], "Gợi ý mô phỏng")
+            with self.assertRaises(school.AccessDenied):
+                ai_tutor.explain(student_id, practice["id"], 0, mode="explain")

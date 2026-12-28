@@ -1,0 +1,127 @@
+"""Desktop architecture, credential routing and local view behavior."""
+from concurrent.futures import Future
+from datetime import datetime
+from io import BytesIO
+from pathlib import Path
+import subprocess
+import sys
+import threading
+import tkinter as tk
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from admin_app.services import DesktopService, login, local_time, student_template, VN
+from admin_app.ui.desktop import DesktopApp, staff_destinations
+from admin_app.ui.widgets import Form
+from shared import school
+from shared.reports import result_text
+
+
+class DesktopTests(unittest.TestCase):
+    def setUp(self):
+        self.admin = school.Account(school.Role.ADMIN, 1, 'admin', 'Quản trị')
+        self.teacher = school.Account(school.Role.TEACHER, 2, 'teacher', 'Giáo viên')
+
+    def test_desktop_has_no_streamlit_or_web_path_dependency(self):
+        result = subprocess.run([sys.executable, '-B', '-c', "import sys; from admin_app.ui.desktop import DesktopApp; assert 'streamlit' not in sys.modules; assert not any(p.endswith('web_app') for p in sys.path)"], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for entry in ('admin_app/main.py','run_student_web.py','run_school_web.py'):
+            help_result = subprocess.run([sys.executable,'-B',entry,'--help'],cwd=ROOT,capture_output=True)
+            self.assertEqual(help_result.returncode,0,help_result.stderr)
+            self.assertIn('--migrate',help_result.stdout.decode('utf-8'))
+
+    def test_login_selects_namespace_preserves_password_and_rejects_students(self):
+        with patch('shared.school.authenticate_account', return_value=self.admin) as auth:
+            self.assertEqual(login('admin',' admin ',' secret '),self.admin)
+            auth.assert_called_once_with('admin',' admin ',' secret ')
+            with self.assertRaises(school.AccessDenied):
+                login('student','student','secret')
+
+    def test_role_navigation_excludes_admin_controls_for_teacher(self):
+        teacher = dict(staff_destinations(self.teacher))
+        self.assertEqual(set(teacher), {'classes','bank','assignments'})
+        self.assertIn('students',dict(staff_destinations(self.admin)))
+        with self.assertRaises(school.AccessDenied):
+            staff_destinations(school.Account(school.Role.STUDENT,3,'student','Học sinh'))
+
+    def test_local_publish_converts_vietnam_time_and_keeps_policies(self):
+        with patch('shared.learning_repository.publish_assignment') as publish:
+            DesktopService(self.teacher).publish('Bài kiểm tra',[10],[20], '2026-11-01 08:00','2026-11-01 09:00','45','2','latest','after_close',False)
+        args = publish.call_args.args
+        self.assertEqual(args[:4], (self.teacher,'Bài kiểm tra',[10],[20]))
+        self.assertEqual(args[4],datetime(2026,11,1,8,tzinfo=VN).timestamp())
+        self.assertEqual(args[6:],(2700,2,'latest','after_close',False))
+        with self.assertRaises(ValueError):
+            local_time('01/11/2026')
+
+    def test_student_template_has_only_contract_columns_and_no_password_rows(self):
+        from openpyxl import load_workbook
+        workbook = load_workbook(BytesIO(student_template()),read_only=True)
+        try:
+            self.assertEqual(list(workbook.active.values),[('username','full_name','password')])
+        finally:
+            workbook.close()
+
+    def test_report_reads_saved_order_and_unanswered_without_regrading(self):
+        snapshot = dict(subject_name='Toán',score=0,correct=0,total=1,unanswered=1,details=[dict(text='Hai cộng ba?',options=['6','5','3','4'],choice=None,correct=1,explanation='2+3=5',source_reference='Học liệu',original_labels_in_display_order=['D','C','A','B'])])
+        text = result_text(snapshot)
+        self.assertIn('B. 5 — Đáp án đúng',text)
+        self.assertIn('Học sinh chưa trả lời',text)
+        self.assertIn('C → B',text)
+
+    def test_invalid_publish_inputs_do_not_call_repository(self):
+        with patch('shared.learning_repository.publish_assignment') as publish:
+            with self.assertRaises(ValueError):
+                DesktopService(self.admin).publish('x',[1],[2],'bad','bad','1.5','2','best','immediate',False)
+        publish.assert_not_called()
+
+    def test_app_database_job_is_off_tk_thread_and_busy_does_not_submit_twice(self):
+        # Tcl interpreters must not be garbage-collected by a later Streamlit
+        # script thread in the same discovery process. Keep native tests isolated.
+        script = '''import tkinter as tk
+import threading
+from admin_app.ui.desktop import DesktopApp
+root=tk.Tk(); root.withdraw()
+app=DesktopApp(root)
+main_thread=threading.get_ident()
+called=[]
+gate=threading.Event()
+app.run(lambda:(gate.wait(2),threading.get_ident())[1],called.append)
+app.run(lambda:(_ for _ in ()).throw(AssertionError('duplicate')),called.append)
+future=app.pending[0]
+gate.set()
+identifier=future.result(timeout=3)
+app.poll()
+assert identifier!=main_thread
+assert called==[identifier]
+app.close()
+'''
+        child = subprocess.run([sys.executable,'-B','-c',script],cwd=ROOT,capture_output=True,text=True,timeout=15)
+        self.assertEqual(child.returncode,0,child.stderr)
+
+    def test_scrollable_question_form_preserves_values_and_fixed_actions(self):
+        script = '''import tkinter as tk
+from admin_app.ui.widgets import Form
+root=tk.Tk(); root.withdraw()
+form=Form(root,'Question',lambda values,window:None); form.withdraw()
+form.field('text','Content','Two lines\\nContent',multiline=True)
+form.field('classes','Class',[2],options=[(1,'6A1'),(2,'6A2')],multiple=True)
+form.field('correct','Answer',2,options=[(i,chr(65+i)) for i in range(4)])
+assert form.values()==dict(text='Two lines\\nContent',classes=[2],correct=2)
+assert form.submit.winfo_exists()
+root.deiconify(); form.deiconify(); root.update()
+text=form.fields['text'][0]
+text.focus_force(); root.update()
+text.event_generate('<Tab>'); root.update()
+assert form.focus_get()==form.fields['classes'][0], 'Tab must advance from Text'
+assert form.values()['text']=='Two lines\\nContent', 'Tab must not insert content'
+text.focus_force(); root.update()
+previous=text.tk_focusPrev()
+text.event_generate('<Shift-Tab>'); root.update()
+assert form.focus_get()==previous, 'Shift+Tab must move backward from Text'
+root.destroy()
+'''
+        child = subprocess.run([sys.executable,'-B','-c',script],cwd=ROOT,capture_output=True,text=True,timeout=15)
+        self.assertEqual(child.returncode,0,child.stderr)

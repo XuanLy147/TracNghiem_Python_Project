@@ -1,5 +1,5 @@
 # --- Web App (Giao diện cho Học sinh) ---
-streamlit
+streamlit>=1.57,<2
 
 # --- Admin App (Xử lý file Excel) ---
 pandas
@@ -8,6 +8,6 @@ openpyxl
 # --- Database & Bảo mật (Dùng chung) ---
 mysql-connector-python
 bcrypt
+openai>=2,<3
 
-lệnh cài các thư viện nếu đã có python 
-pip install mysql-connector-python streamlit pandas openpyxl bcrypt
+# Cài thư viện: python -m pip install -r requirements.txt

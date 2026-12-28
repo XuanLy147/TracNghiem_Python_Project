@@ -1,0 +1,154 @@
+"""Role-aware portal behavior and safe export/provider contracts."""
+import json
+from pathlib import Path
+import sys
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import MagicMock, patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "web_app"))
+from streamlit.testing.v1 import AppTest
+from shared import school
+import ai_tutor
+from shared.reports import csv_report
+from repository import Error
+
+
+class SchoolUITests(unittest.TestCase):
+    def setUp(self):
+        self.teacher = school.Account(school.Role.TEACHER, 2, "teacher", "Giáo viên")
+        self.admin = school.Account(school.Role.ADMIN, 1, "admin", "Quản trị")
+        self.links = patch("streamlit.page_link")
+        self.links.start()
+        self.addCleanup(self.links.stop)
+
+
+
+
+
+
+
+    def test_csv_neutralizes_formulas_and_preserves_missing_scores(self):
+        payload = csv_report([dict(class_name="6A", username="student", full_name="=HYPERLINK(1)", status="Chưa làm", completed_count=0, score=None)]).decode("utf-8-sig")
+        self.assertIn("'=HYPERLINK", payload)
+        self.assertNotIn("None", payload)
+
+    def test_openai_adapter_uses_stateless_bounded_request_and_no_identifiers(self):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.responses.create.return_value = SimpleNamespace(status="completed", output_text="Lời giải", usage=SimpleNamespace(total_tokens=20))
+        module = SimpleNamespace(OpenAI=MagicMock(return_value=client))
+        result = {"subject_name": "Toán", "student_id": 999, "full_name": "Không gửi tên này", "details": [dict(text="Hai cộng ba?", options=["3", "4", "5", "6"], correct=2, choice=1, explanation="2+3=5", grade=6)]}
+        context = ai_tutor.build_context(result, 0)
+        with patch.dict(sys.modules, {"openai": module}), patch.dict("os.environ", {"OPENAI_API_KEY": "fake-not-used"}):
+            self.assertEqual(ai_tutor._request_openai("test-model", context, 600), ("Lời giải", 20))
+        kwargs = client.responses.create.call_args.kwargs
+        self.assertFalse(kwargs["store"])
+        self.assertEqual(kwargs["max_output_tokens"], 600)
+        self.assertNotIn("student_id", kwargs["input"])
+        self.assertNotIn("Không gửi tên này", kwargs["input"])
+        self.assertEqual(json.loads(kwargs["input"])["correct_label"], "C")
+
+    def student_page(self):
+        app = AppTest.from_file(str(ROOT / "web_app/pages/Bai_Duoc_Giao.py"), default_timeout=10)
+        app.session_state.student = {"student_id": 42, "username": "student42", "full_name": "Học sinh"}
+        return app
+
+    def assignment_row(self):
+        return dict(assignment_id=10, title="Bài của lớp", grade=6, subject_name="Toán", opens_at=time.time() - 100,
+                    closes_at=time.time() + 2000, duration_seconds=1200, max_attempts=1, completed_count=0,
+                    release_policy="after_close", last_run_id="a" * 32)
+
+    def test_active_assignment_focuses_exam_and_saves_only_selected_answer(self):
+        run = dict(id="a" * 32, assignment_id=10, status="active", title="Bài của lớp", subject_name="Toán", difficulty="EASY",
+                   questions=[dict(text="Hai cộng ba?", options=["3", "4", "5", "6"])], answers=[None], current=0,
+                   started_at=time.time(), deadline=time.time() + 1200, release_at=time.time() + 2000, ai_enabled=False, practice_mode=False, result=None)
+        def save(student_id, run_id, index, answer):
+            run["answers"][index] = answer
+            return run
+        with patch("learning_repository.schema_ready", return_value=True), patch("learning_repository.student_assignments", return_value=[self.assignment_row()]), \
+             patch("learning_repository.get_run", return_value=run), patch("learning_repository.save_answer", side_effect=save) as save_answer:
+            app = self.student_page().run()
+            self.assertFalse(app.exception)
+            self.assertEqual([h.value for h in app.title], [])
+            body = " ".join(element.proto.body for element in app.get("html"))
+            self.assertIn('class="exam-heading"', body)
+            self.assertNotIn('class="school-heading"', body)
+            app.radio[0].set_value(2).run()
+            save_answer.assert_called_once_with(42, "a" * 32, 0, 2)
+            self.assertEqual(app.radio[0].value, 2)
+
+    def test_unreleased_submission_exposes_no_score_or_correct_answer(self):
+        run = dict(id="a" * 32, assignment_id=10, status="submitted", title="Bài của lớp", questions=[], answers=[],
+                   result=None, release_at=time.time() + 2000, ai_enabled=False, practice_mode=False)
+        row = self.assignment_row()
+        row["completed_count"] = 1
+        with patch("learning_repository.schema_ready", return_value=True), patch("learning_repository.student_assignments", return_value=[row]), \
+             patch("learning_repository.get_run", return_value=run):
+            app = self.student_page().run()
+        self.assertFalse(app.exception)
+        self.assertTrue(any("công bố" in i.value for i in app.info))
+        self.assertFalse(app.expander)
+        body = " ".join(element.proto.body for element in app.get("html"))
+        self.assertNotIn('class="school-score"', body)
+
+
+    def test_student_not_ready_and_denied_study_have_recovery_controls(self):
+        with patch("learning_repository.schema_ready", return_value=False), patch("streamlit.switch_page") as switch:
+            app = self.student_page().run()
+            app.button(key="recovery_sign_out").click().run()
+        self.assertNotIn("student", app.session_state)
+        switch.assert_called_with("app.py")
+        with patch("learning_repository.get_run", side_effect=school.AccessDenied("denied")):
+            app = AppTest.from_file(str(ROOT / "web_app/pages/On_Tap.py"), default_timeout=10)
+            app.session_state.student = {"student_id": 42, "username": "student", "full_name": "Học sinh"}
+            app.query_params["run"] = "a" * 32
+            app.run()
+        self.assertFalse(app.exception)
+        self.assertTrue(app.button(key="recovery_clear_run"))
+        self.assertTrue(app.button(key="recovery_sign_out"))
+
+    def test_durable_timer_retains_five_minute_warning(self):
+        for remaining, warning in ((290, True), (600, False)):
+            script = "import time\nfrom learning_ui import _countdown\n_countdown(42, {'id':'a'*32, 'deadline':time.time()+" + str(remaining) + "})"
+            app = AppTest.from_string(script).run()
+            self.assertFalse(app.exception)
+            html = " ".join(element.proto.body for element in app.get("html"))
+            self.assertEqual('class="timer timer-warning"' in html, warning)
+
+    def test_resumed_practice_keeps_result_destination_after_submit_rerun(self):
+        run = {"id": "b" * 32, "assignment_id": None, "status": "active"}
+        script = "from learning_ui import render_practice\nrender_practice({'student_id':42,'full_name':'Học sinh kiểm thử'})"
+        with patch("learning_repository.resume_practice", return_value=run) as resume, \
+             patch("learning_repository.get_run", return_value=run), patch("learning_ui.render_run", return_value=run):
+            app = AppTest.from_string(script).run()
+            self.assertFalse(app.exception)
+            run["status"] = "submitted"
+            app.run()
+        self.assertFalse(app.exception)
+        self.assertEqual(resume.call_count, 1)
+        self.assertEqual(app.session_state.practice_run_id, run["id"])
+        self.assertEqual(app.title[0].value, "Kết quả tự luyện")
+
+    def test_retired_staff_route_has_no_login_or_management_actions(self):
+        with patch("shared.school.authenticate_account") as authenticate:
+            app = AppTest.from_file(str(ROOT / "web_app/pages/Nha_Truong.py")).run()
+        self.assertFalse(app.exception)
+        self.assertFalse(app.text_input)
+        self.assertFalse(app.button)
+        authenticate.assert_not_called()
+        self.assertTrue(any("desktop" in item.value for item in app.info))
+
+    def test_old_staff_session_does_not_redirect_student_app(self):
+        app = AppTest.from_file(str(ROOT / "web_app/app.py"))
+        app.session_state.staff_account = self.admin
+        with patch("streamlit.switch_page") as switch:
+            app.run()
+        self.assertFalse(app.exception)
+        self.assertNotIn("staff_account", app.session_state)
+        self.assertEqual(app.title, [])
+        switch.assert_not_called()
+        self.assertTrue(app.text_input(key="login_username"))

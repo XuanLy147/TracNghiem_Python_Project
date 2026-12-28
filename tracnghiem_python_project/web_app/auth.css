@@ -1,0 +1,87 @@
+/* Scope to account entry screens so the exam and dashboard retain their layout. */
+.stMainBlockContainer:has(.st-key-auth_shell) {max-width:1536px;min-height:100svh;padding:32px;display:flex;flex-direction:column;justify-content:center;margin-inline:auto;}
+.stMainBlockContainer:has(.st-key-auth_shell)>[data-testid="stVerticalBlock"] {width:100%;flex:0 0 auto;}
+.st-key-auth_shell {width:100%;max-width:1316px;min-height:692px;margin-inline:auto;background:#fff;border:1px solid #dce3ef;border-radius:12px;overflow:hidden;}
+.st-key-auth_shell>[data-testid="stHorizontalBlock"],.st-key-auth_shell>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"] {gap:0;align-items:stretch;}
+.st-key-auth_shell [data-testid="stColumn"] {min-width:0;}
+.st-key-auth_shell [data-testid="stColumn"]:has(.st-key-auth_intro) {align-self:stretch;background:#edf3ff;border-right:1px solid #dce3ef;}
+.st-key-auth_intro {min-height:690px;height:100%;background:#edf3ff;position:relative;}
+.auth-intro-content {position:relative;min-height:690px;padding:64px 58px;box-sizing:border-box;}
+.auth-intro-content .auth-product {font-size:36px;font-weight:700;line-height:1.25;letter-spacing:-.025em;color:#101934;margin:0;}
+.auth-orientation {position:absolute;left:58px;right:58px;top:266px;}
+.auth-orientation h2 {font-size:30px;line-height:1.4;font-weight:700;letter-spacing:-.025em;margin:0 0 12px;padding:0;color:#101934;}
+.auth-orientation p {font-size:22px;line-height:1.5;color:#526078;margin:0;}
+.auth-journey {position:absolute;left:58px;right:58px;bottom:62px;display:flex;align-items:center;justify-content:space-between;gap:14px;color:#526078;font-size:19px;line-height:1.5;white-space:nowrap;}
+.auth-step.is-current {color:#2563eb;font-weight:600;}
+.auth-flow-arrow {position:relative;display:inline-block;flex-shrink:0;width:16px;height:1.5px;background:currentColor;}
+.auth-flow-arrow::after {content:"";position:absolute;right:0;top:-3px;width:7px;height:7px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(45deg);}
+.st-key-auth_form {padding:92px 62px 72px 92px;min-height:690px;gap:0!important;}
+.auth-heading h1 {color:#101116;font-size:40px;line-height:1.2;font-weight:700;letter-spacing:-.025em;margin:0 0 12px;padding:0;}
+.auth-heading p {font-size:22px;line-height:1.4;color:#526078;margin:0;}
+.st-key-auth_form [data-testid="stForm"] {border:0;padding:0;margin-top:40px;}
+.st-key-auth_form [data-testid="stForm"]>[data-testid="stVerticalBlock"] {gap:36px;}
+.st-key-auth_form [data-testid="stWidgetLabel"] {margin-bottom:8px;min-height:24px;}
+.st-key-auth_form [data-testid="stWidgetLabel"] p {font-size:20px;font-weight:500;line-height:1.2;color:#111827;}
+.st-key-auth_form [data-baseweb="input"] {background:#fff;border:1px solid #d3dced;border-radius:8px;min-height:62px;transition:border-color 150ms ease-out;}
+.st-key-auth_form [data-baseweb="input"]>div {background:#fff;}
+.st-key-auth_form [data-baseweb="input"]:focus-within {border-color:#2563eb;outline:2px solid #b7ceff;outline-offset:2px;}
+.st-key-auth_form [data-testid="stTextInput"] input {color:#111827;background:#fff;font-family:Inter,sans-serif;font-size:20px;line-height:1.5;padding:14px 20px;caret-color:#2563eb;}
+.st-key-auth_form input::placeholder {color:#65738b;opacity:1;}
+.st-key-auth_form [data-testid="stTextInput"] button {background:#fff;color:#65738b;border:0;border-radius:0 8px 8px 0;min-height:0;min-width:46px;box-shadow:none;}
+.st-key-auth_form [data-testid="stTextInput"] button:hover {background:#edf3ff;color:#1745a6;}
+.st-key-auth_form [data-testid="stTextInput"] button svg {fill:currentColor;}
+.st-key-auth_form [data-testid="stFormSubmitButton"] {margin-top:8px;}
+.st-key-auth_form [data-testid="stFormSubmitButton"] button {width:100%;min-height:60px;background:#2563eb;border:1px solid #2563eb;border-radius:8px;color:#fff;font-weight:600;}
+.st-key-auth_form [data-testid="stFormSubmitButton"] button p {font-size:20px;color:inherit;}
+.st-key-auth_form [data-testid="stFormSubmitButton"] button:hover {background:#1d4ed8;border-color:#1d4ed8;color:#fff;}
+.st-key-auth_form button:focus-visible,.st-key-auth_form a:focus-visible {outline:3px solid #1745a6;outline-offset:3px;}
+.st-key-auth_form [data-testid="stFormSubmitButton"] button:disabled {background:#d4dfef;border-color:#d4dfef;color:#526078;}
+.st-key-auth_form [data-testid="stAlert"] {margin-top:20px;}
+.st-key-auth_form [data-testid="stAlert"] p {font-size:16px;line-height:1.5;}
+.st-key-auth_switch {margin-top:36px;gap:8px;align-items:center;flex-wrap:wrap;}
+.st-key-auth_switch p {font-size:20px;line-height:1.5;color:#526078;margin:0;}
+.st-key-auth_switch [data-testid="stMarkdownContainer"] p {margin:0;}
+.st-key-auth_switch [data-testid="stMarkdownContainer"],.st-key-auth_switch>[data-testid="stElementContainer"] {margin:0;}
+.st-key-auth_switch [data-testid="stPageLink"] {padding:0;}
+.st-key-auth_switch [data-testid="stPageLink"] p {font-weight:500;color:#2563eb;}
+.st-key-auth_switch a {padding:0;margin:0;min-height:30px;text-underline-offset:4px;}
+.st-key-auth_switch>[data-testid="stLayoutWrapper"] {display:flex;align-items:center;}
+.st-key-auth_switch a:hover {background:transparent;text-decoration:underline;}
+.st-key-auth_shell:has(.auth-heading-register) .st-key-auth_intro,.st-key-auth_shell:has(.auth-heading-register) .auth-intro-content {min-height:920px;}
+.st-key-auth_shell:has(.auth-heading-register) .st-key-auth_form {padding-top:64px;padding-bottom:56px;}
+.st-key-auth_shell:has(.auth-heading-register) [data-testid="stForm"] {margin-top:32px;}
+.st-key-auth_shell:has(.auth-heading-register) [data-testid="stForm"]>[data-testid="stVerticalBlock"] {gap:24px;}
+.st-key-auth_shell:has(.auth-heading-register) .auth-orientation {top:300px;}
+.st-key-auth_form [data-testid="stCaptionContainer"] p {font-size:14px;color:#526078;line-height:1.5;}
+.st-key-registration_success {margin-top:36px;}
+.st-key-registration_success button {width:100%;}
+@media(min-width:901px) and (max-width:1279px) {
+ .auth-intro-content {padding-inline:40px;}.auth-orientation,.auth-journey {left:40px;right:40px;}
+ .auth-intro-content .auth-product {font-size:32px;}.auth-orientation h2 {font-size:27px;}.auth-orientation p {font-size:19px;}
+ .auth-journey {font-size:15px;gap:10px;}.st-key-auth_form {padding-left:52px;padding-right:40px;}
+ .auth-heading h1 {font-size:34px;}.auth-heading p {font-size:18px;}
+}
+@media(max-width:900px) {
+ .stMainBlockContainer:has(.st-key-auth_shell) {padding:20px;min-height:100svh;display:block;}
+ .st-key-auth_shell {min-height:0;max-width:640px;margin:0 auto;border-radius:12px;}
+ .st-key-auth_shell>[data-testid="stHorizontalBlock"],.st-key-auth_shell>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"] {display:flex;flex-direction:column;gap:0;}
+ .st-key-auth_shell>[data-testid="stHorizontalBlock"]>[data-testid="stColumn"],.st-key-auth_shell>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"]>[data-testid="stColumn"] {width:100%!important;flex:1 1 100%!important;min-width:0!important;}
+ .st-key-auth_intro,.st-key-auth_shell:has(.auth-heading-register) .st-key-auth_intro {min-height:0;height:auto;border-right:0;border-bottom:1px solid #dce3ef;}
+ .st-key-auth_shell [data-testid="stColumn"]:has(.st-key-auth_intro) {border-right:0;}
+ .auth-intro-content,.st-key-auth_shell:has(.auth-heading-register) .auth-intro-content {min-height:0;padding:22px 24px;}
+ .auth-intro-content .auth-product {font-size:22px;line-height:1.35;letter-spacing:-.02em;}
+ .auth-orientation,.auth-journey {display:none;}
+ .st-key-auth_form,.st-key-auth_shell:has(.auth-heading-register) .st-key-auth_form {min-height:0;padding:30px 24px 32px;}
+ .auth-heading h1 {font-size:28px;line-height:1.25;margin-bottom:10px;}
+ .auth-heading p {font-size:16px;line-height:1.5;}
+ .st-key-auth_form [data-testid="stForm"],.st-key-auth_shell:has(.auth-heading-register) [data-testid="stForm"] {margin-top:28px;}
+ .st-key-auth_form [data-testid="stForm"]>[data-testid="stVerticalBlock"],.st-key-auth_shell:has(.auth-heading-register) [data-testid="stForm"]>[data-testid="stVerticalBlock"] {gap:22px;}
+ .st-key-auth_form [data-testid="stWidgetLabel"] p {font-size:16px;line-height:1.4;}
+ .st-key-auth_form [data-baseweb="input"] {min-height:50px;}
+ .st-key-auth_form [data-testid="stTextInput"] input {font-size:16px;padding:10px 12px;}
+ .st-key-auth_form [data-testid="stFormSubmitButton"] button {min-height:50px;}
+ .st-key-auth_form [data-testid="stFormSubmitButton"] button p {font-size:16px;}
+ .st-key-auth_switch {margin-top:26px;gap:6px;}
+ .st-key-auth_switch p {font-size:15px;}
+}
+@media(prefers-reduced-motion:reduce) {.st-key-auth_shell * {transition:none!important;}}

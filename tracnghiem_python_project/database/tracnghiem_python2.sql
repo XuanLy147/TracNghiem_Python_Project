@@ -47,6 +47,9 @@ CREATE TABLE quiz_attempts (
     score DECIMAL(5,2) DEFAULT 0.00,
     started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     completed_at TIMESTAMP NULL,
+    request_token CHAR(32) NULL,
+    result_snapshot LONGTEXT NULL,
+    UNIQUE KEY uq_quiz_request_token (request_token),
     FOREIGN KEY (student_id) REFERENCES students(student_id) ON DELETE CASCADE,
     FOREIGN KEY (subject_id) REFERENCES subjects(subject_id) ON DELETE CASCADE
 );
