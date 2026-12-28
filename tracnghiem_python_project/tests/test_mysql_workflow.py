@@ -423,15 +423,46 @@ class MySQLWorkflowTests(unittest.TestCase):
             correct = self.correct_answers(first["id"])
             with ThreadPoolExecutor(max_workers=2) as pool:
                 list(pool.map(lambda index: learning.save_answer(student_id, first["id"], index, correct[index]), range(2)))
-            self.assertEqual(learning.submit_run(student_id, first["id"])["result"]["score"], 10)
+            self.assertEqual(learning.submit_run(student_id, first["id"])["score"], 10)
             second = learning.start_assignment(student_id, assignment)
             self.assertNotEqual(second["id"], first["id"])
-            self.assertEqual(learning.submit_run(student_id, second["id"])["result"]["score"], 0)
+            self.assertEqual(learning.submit_run(student_id, second["id"])["score"], 0)
             with self.assertRaises(ValueError):
                 learning.start_assignment(student_id, assignment)
             report = learning.assignment_report(teacher, assignment)["students"][0]
             self.assertEqual(report["score"], 0)
             self.assertEqual(report["completed_count"], 2)
+
+    def test_immediate_release_hides_answers_until_attempts_are_used(self):
+        _, _, student_id, _, _, topic, _, assignment = self.learning_fixture(release="immediate", max_attempts=2)
+        with patch("learning_repository.time.time", return_value=1000):
+            first = learning.start_assignment(student_id, assignment)
+            submitted = learning.submit_run(student_id, first["id"])
+            self.assertIsNone(submitted["result"])
+            self.assertEqual(submitted["score"], 0)
+            self.assertEqual(submitted["attempts_left"], 1)
+            self.assertEqual(learning.study_items(student_id), [])
+            with self.assertRaises(school.AccessDenied):
+                learning.start_topic_practice(student_id, topic)
+            second = learning.start_assignment(student_id, assignment)
+            self.assertIsNone(learning.get_run(student_id, first["id"])["result"])
+            learning.submit_run(student_id, second["id"])
+            self.assertIsNotNone(learning.get_run(student_id, first["id"])["result"])
+            self.assertEqual(len(learning.study_items(student_id)), 4)
+
+    def test_unused_attempts_release_answers_after_close(self):
+        _, _, student_id, _, _, _, _, assignment = self.learning_fixture(release="immediate", max_attempts=2)
+        with patch("learning_repository.time.time", return_value=1000):
+            run = learning.start_assignment(student_id, assignment)
+            learning.submit_run(student_id, run["id"])
+        with patch("learning_repository.time.time", return_value=2000):
+            self.assertIsNotNone(learning.get_run(student_id, run["id"])["result"])
+
+    def test_after_close_never_exposes_score_early(self):
+        _, _, student_id, _, _, _, _, assignment = self.learning_fixture(max_attempts=1)
+        with patch("learning_repository.time.time", return_value=1000):
+            run = learning.start_assignment(student_id, assignment)
+            self.assertIsNone(learning.submit_run(student_id, run["id"])["score"])
 
     def test_learning_draft_and_cross_grade_scope(self):
         admin, teacher, _, subject, classroom, topic, _, _ = self.learning_fixture()

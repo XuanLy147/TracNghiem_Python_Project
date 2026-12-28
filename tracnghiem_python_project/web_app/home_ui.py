@@ -8,7 +8,8 @@ from repository import DIFFICULTIES, Error, history, subjects
 
 
 def score_text(value):
-    return f"{float(value):.1f}".replace(".", ",") + " / 10"
+    text = f"{float(value):.2f}"
+    return (text[:-1] if text.endswith("0") else text).replace(".", ",") + " / 10"
 
 
 def recent_results(rows):

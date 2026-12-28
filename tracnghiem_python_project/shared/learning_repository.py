@@ -1,4 +1,5 @@
 """Scoped curriculum, immutable assignments and durable server-owned attempts."""
+from collections import Counter
 from copy import deepcopy
 import json
 import math
@@ -258,10 +259,20 @@ def _settle_student(cursor, student_id, now):
         _finish(cursor, row, now)
 
 
+def _is_released(assignment, completed_count, now):
+    """Answers open at closing time, or once this student has no attempt left to exploit them."""
+    return now >= assignment["closes_at"] or (assignment["release_policy"] == "immediate" and completed_count >= assignment["max_attempts"])
+
+
 def _public_run(cursor, row, now):
     attempt = json.loads(row["payload"])
     assignment = _student_assignment(cursor, row["student_id"], row["assignment_id"]) if row["assignment_id"] is not None else None
-    released = assignment is None or assignment["release_policy"] == "immediate" or now >= assignment["closes_at"]
+    submitted, completed = row["status"] == "submitted", 0
+    if assignment is not None:
+        cursor.execute("SELECT COUNT(*) AS total FROM exam_sessions WHERE student_id=%s AND assignment_id=%s AND status='submitted'", (row["student_id"], row["assignment_id"]))
+        completed = cursor.fetchone()["total"]
+    released = assignment is None or _is_released(assignment, completed, now)
+    score_visible = submitted and (released or assignment["release_policy"] == "immediate")
     return {"id": row["run_id"], "assignment_id": row["assignment_id"], "status": row["status"],
             "title": attempt.get("assignment_title", "Bài tự luyện"), "subject_name": attempt["subject_name"], "difficulty": attempt["difficulty"],
             "questions": [{"text": q["text"], "options": q["options"], "code": q.get("code", "")} for q in attempt["questions"]] if row["status"] == "active" else [],
@@ -269,7 +280,9 @@ def _public_run(cursor, row, now):
             "started_at": attempt["started_at"], "deadline": attempt["deadline"], "release_at": assignment["closes_at"] if assignment else None,
             "ai_enabled": bool(assignment["ai_enabled"] if assignment else attempt.get("ai_enabled", False)),
             "practice_mode": bool(attempt.get("curated_practice")),
-            "result": json.loads(row["result_snapshot"]) if row["status"] == "submitted" and released else None}
+            "attempts_left": max(0, assignment["max_attempts"] - completed) if assignment else 0,
+            "score": float(row["score"]) if score_visible else None,
+            "result": json.loads(row["result_snapshot"]) if submitted and released else None}
 
 
 def _insert_run(cursor, student_id, assignment_id, questions, duration, context, now, closes_at=None):
@@ -482,11 +495,12 @@ def expire_due_sessions(limit=100):
 
 
 def _released_results(cursor, student_id, now):
-    cursor.execute("SELECT r.*,a.release_policy,a.closes_at,a.ai_enabled FROM exam_sessions r LEFT JOIN school_assignments a ON a.assignment_id=r.assignment_id WHERE r.student_id=%s AND r.status='submitted' ORDER BY r.session_id DESC", (student_id,))
-    released = []
-    for row in cursor.fetchall():
+    cursor.execute("SELECT r.*,a.release_policy,a.closes_at,a.max_attempts,a.ai_enabled FROM exam_sessions r LEFT JOIN school_assignments a ON a.assignment_id=r.assignment_id WHERE r.student_id=%s AND r.status='submitted' ORDER BY r.session_id DESC", (student_id,))
+    rows, released = cursor.fetchall(), []
+    completed = Counter(row["assignment_id"] for row in rows)
+    for row in rows:
         if row["assignment_id"] is not None:
-            if row["release_policy"] == "after_close" and now < row["closes_at"]:
+            if not _is_released(row, completed[row["assignment_id"]], now):
                 continue
             # Enrollment is checked again instead of treating a cached run as a grant.
             try:

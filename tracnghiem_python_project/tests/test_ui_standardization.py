@@ -100,6 +100,7 @@ render_practice(student)
         self.assertEqual(score_text(10), "10,0 / 10")
         self.assertEqual(score_text(8.5), "8,5 / 10")
         self.assertEqual(score_text(0), "0,0 / 10")
+        self.assertEqual(score_text(6.67), "6,67 / 10")
 
     def test_desktop_theme_styling(self):
         import tkinter as tk

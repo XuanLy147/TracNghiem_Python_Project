@@ -65,7 +65,7 @@ class SchoolUITests(unittest.TestCase):
     def test_active_assignment_focuses_exam_and_saves_only_selected_answer(self):
         run = dict(id="a" * 32, assignment_id=10, status="active", title="Bài của lớp", subject_name="Toán", difficulty="EASY",
                    questions=[dict(text="Hai cộng ba?", options=["3", "4", "5", "6"])], answers=[None], current=0,
-                   started_at=time.time(), deadline=time.time() + 1200, release_at=time.time() + 2000, ai_enabled=False, practice_mode=False, result=None)
+                   started_at=time.time(), deadline=time.time() + 1200, release_at=time.time() + 2000, ai_enabled=False, practice_mode=False, result=None, score=None, attempts_left=1)
         def save(student_id, run_id, index, answer):
             run["answers"][index] = answer
             return run
@@ -83,7 +83,7 @@ class SchoolUITests(unittest.TestCase):
 
     def test_unreleased_submission_exposes_no_score_or_correct_answer(self):
         run = dict(id="a" * 32, assignment_id=10, status="submitted", title="Bài của lớp", questions=[], answers=[],
-                   result=None, release_at=time.time() + 2000, ai_enabled=False, practice_mode=False)
+                   result=None, release_at=time.time() + 2000, ai_enabled=False, practice_mode=False, score=None, attempts_left=0)
         row = self.assignment_row()
         row["completed_count"] = 1
         with patch("learning_repository.schema_ready", return_value=True), patch("learning_repository.student_assignments", return_value=[row]), \
@@ -95,6 +95,16 @@ class SchoolUITests(unittest.TestCase):
         body = " ".join(element.proto.body for element in app.get("html"))
         self.assertNotIn('class="school-score"', body)
 
+    def test_immediate_submission_with_attempts_left_shows_only_score(self):
+        run = dict(id="a" * 32, assignment_id=10, status="submitted", title="Bài của lớp", questions=[], answers=[],
+                   result=None, release_at=time.time() + 2000, ai_enabled=False, practice_mode=False, score=6.67, attempts_left=1)
+        row = {**self.assignment_row(), "completed_count": 1, "max_attempts": 2, "release_policy": "immediate"}
+        with patch("learning_repository.schema_ready", return_value=True), patch("learning_repository.student_assignments", return_value=[row]), \
+             patch("learning_repository.get_run", return_value=run):
+            app = self.student_page().run()
+        self.assertFalse(app.exception)
+        self.assertTrue(any("Bạn được 6,67 / 10" in i.value and "hết lượt" in i.value for i in app.info))
+        self.assertFalse(app.expander)
 
     def test_student_not_ready_and_denied_study_have_recovery_controls(self):
         with patch("learning_repository.schema_ready", return_value=False), patch("streamlit.switch_page") as switch:

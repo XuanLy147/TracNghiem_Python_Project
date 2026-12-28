@@ -646,7 +646,7 @@ class DesktopApp:
             now=datetime.now(VN).replace(second=0,microsecond=0)
             def submit(v,f):
                 self.save(lambda:self.service.publish(v['title'],v['classes'],v['questions'],v['opens'],v['closes'],v['minutes'],v['attempts'],v['score'],v['release'],v['ai']),f,self.assignments)
-            form=self.form('Giao bài cho lớp',submit,'Giao bài','Giữ Ctrl/Shift để chọn nhiều dòng. Chọn các lớp cùng năm học. Ngày giờ theo Việt Nam (UTC+7).')
+            form=self.form('Giao bài cho lớp',submit,'Giao bài','Giữ Ctrl/Shift để chọn nhiều dòng. Chọn các lớp cùng năm học. Ngày giờ theo Việt Nam (UTC+7). Khi công bố trước giờ đóng, học sinh nộp sớm có thể chia sẻ đáp án; với bài kiểm tra, nên chọn Sau giờ đóng bài.')
             form.field('title','Tên bài')
             form.field('classes','Lớp được giao',multiple=True,options=[(c['class_id'],c['class_name']+' · '+year_name(c)) for c in classes])
             form.field('questions','Câu hỏi đã duyệt',value=[q['question_id'] for q in questions[:10]],multiple=True,options=[(q['question_id'],f"#{q['question_id']} · {q['question_text']}") for q in questions])
@@ -655,7 +655,7 @@ class DesktopApp:
             form.field('minutes','Thời lượng (1–180 phút)','45')
             form.field('attempts','Số lượt tối đa (1–10)','1')
             form.field('score','Cách lấy điểm',options=[('best','Điểm cao nhất'),('latest','Lượt nộp cuối cùng')])
-            form.field('release','Công bố điểm và lời giải',options=[('after_close','Sau giờ đóng bài'),('immediate','Ngay sau khi nộp')])
+            form.field('release','Công bố điểm và lời giải',options=[('after_close','Sau giờ đóng bài'),('immediate','Ngay khi học sinh dùng hết lượt')])
             form.field('ai','Cho phép AI sau khi công bố',False,boolean=True)
         self.run(work,render,chooser)
 

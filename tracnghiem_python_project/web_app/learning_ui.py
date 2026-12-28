@@ -10,6 +10,7 @@ import streamlit as st
 import ai_tutor
 from auth import navigation
 from history_ui import answer_markup, parse_attempt_id
+from home_ui import score_text
 import learning_repository as learning
 import repository
 from school_ui import heading, school_layout, stamp, recovery_navigation
@@ -145,7 +146,9 @@ def render_run(student, run_id):
     run = learning.get_run(student["student_id"], run_id)
     if run["status"] == "submitted":
         st.success("Bài đã nộp và được lưu.")
-        if run["result"] is None:
+        if run["result"] is None and run["score"] is not None:
+            st.info(f"Bạn được {score_text(run['score'])}. Đáp án và lời giải mở khi bạn dùng hết lượt hoặc sau {stamp(run['release_at'])} (giờ Việt Nam).")
+        elif run["result"] is None:
             st.info("Điểm và lời giải sẽ được công bố sau " + stamp(run["release_at"]) + " (giờ Việt Nam).")
         else:
             result_answers(run["result"], prefix="review_" + run["id"], student=student, run=run)
