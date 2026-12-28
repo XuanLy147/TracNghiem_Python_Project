@@ -5,3 +5,9 @@ backgroundColor = "#f4f6f9"
 secondaryBackgroundColor = "#ffffff"
 textColor = "#111827"
 font = "sans serif"
+
+[server]
+showEmailPrompt = false
+
+[browser]
+gatherUsageStats = false

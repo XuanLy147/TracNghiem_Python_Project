@@ -1,5 +1,5 @@
 import streamlit as st
-from auth import apply_style, sign_in
+from auth import apply_style, current_student, sign_in
 from auth_ui import account_switch, auth_layout
 from repository import Error, authenticate
 from home_ui import render_home
@@ -8,7 +8,7 @@ st.set_page_config(page_title="Hệ thống trắc nghiệm", page_icon=":materi
 apply_style()
 st.session_state.pop("staff_account", None)
 
-student = st.session_state.get("student")
+student = current_student()
 if student is None:
     with auth_layout():
         with st.form("student_login", border=False):

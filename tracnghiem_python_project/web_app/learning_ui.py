@@ -47,11 +47,18 @@ def ai_controls(student_id, run, index, prefix, mode="explain"):
         if answer:
             # Plain text avoids remote media, links and injected markup in model output.
             st.text(answer["answer"])
+            if mode == "hint":
+                return  # Feedback is accepted once the answers are released, on the result page.
             with st.form(f"{prefix}_feedback_{index}"):
                 feedback = st.text_input("Phản ánh nếu lời giải chưa đúng", max_chars=1000)
                 if st.form_submit_button("Gửi phản ánh"):
-                    ai_tutor.report_answer(student_id, answer["request_id"], feedback)
-                    st.success("Đã ghi nhận phản ánh để giáo viên kiểm tra.")
+                    try:
+                        ai_tutor.report_answer(student_id, answer["request_id"], feedback)
+                        st.success("Đã ghi nhận phản ánh để giáo viên kiểm tra.")
+                    except (ValueError, school.AccessDenied) as exc:
+                        st.warning(str(exc))
+                    except repository.Error:
+                        st.error("Chưa gửi được phản ánh. Vui lòng thử lại sau.")
 
 
 def result_answers(result, prefix, student=None, run=None):

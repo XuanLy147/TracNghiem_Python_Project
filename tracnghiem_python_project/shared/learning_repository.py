@@ -21,8 +21,8 @@ logger = logging.getLogger(__name__)
 
 def schema_ready():
     with legacy.transaction() as (_, cursor):
-        cursor.execute("SELECT COUNT(*) AS total FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('curriculum_topics','school_questions','school_assignments','assignment_classes','exam_sessions','study_marks','ai_usage_daily','school_ai_usage','ai_explanations','login_failures')")
-        return cursor.fetchone()["total"] == 10
+        cursor.execute("SELECT COUNT(*) AS total FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('curriculum_topics','school_questions','school_assignments','assignment_classes','exam_sessions','study_marks','ai_usage_daily','school_ai_usage','ai_explanations','login_failures','student_sessions')")
+        return cursor.fetchone()["total"] == 11
 
 
 def _text(value, label, maximum, minimum=1):

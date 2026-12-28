@@ -10,7 +10,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mysql.connector import Error, IntegrityError
 from shared.db import connect
-from shared import login_guard
+from shared import login_guard, student_sessions
 from shared.passwords import hash_password, replacement_hash, verify_password
 
 DIFFICULTIES = {"EASY": "Dễ", "MEDIUM": "Trung bình", "HARD": "Khó"}
@@ -78,6 +78,7 @@ def change_student_password(student_id, current, new):
             raise ValueError("Tài khoản không còn tồn tại.")
         cursor.execute("UPDATE students SET password_hash=%s WHERE student_id=%s", (replacement_hash(current, new, student["password_hash"]), student_id))
         login_guard.clear(cursor, "student", student["username"])
+        student_sessions.revoke_all(cursor, student_id)
 
 
 def subjects():

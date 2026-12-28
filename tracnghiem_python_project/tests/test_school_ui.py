@@ -191,6 +191,36 @@ class SchoolUITests(unittest.TestCase):
             self.assertTrue(any("Trang 1 / 2" in c.value for c in app.caption))
             self.assertEqual(app.expander[0].label, "Câu 0")
 
+    def ai_panel(self, mode):
+        run = dict(id="a" * 32, ai_enabled=True)
+        script = f"from learning_ui import ai_controls\nai_controls(42, {run!r}, 0, 'x', mode={mode!r})"
+        app = AppTest.from_string(script)
+        app.session_state["x_ai_0"] = {"answer": "Gợi ý", "request_id": "r"}
+        return app.run()
+
+    def test_ai_feedback_is_only_offered_for_released_explanations(self):
+        with patch("ai_tutor.configured", return_value=True), patch("ai_tutor.report_answer") as report:
+            app = self.ai_panel("hint")
+            self.assertFalse(app.exception)
+            self.assertFalse([b for b in app.button if b.label == "Gửi phản ánh"])
+            for error, message in ((ValueError("Nội dung phản ánh cần từ 1 đến 1000 ký tự."), "1000 ký tự"), (Error("private"), "Chưa gửi được phản ánh")):
+                report.side_effect = error
+                app = self.ai_panel("explain")
+                next(b for b in app.button if b.label == "Gửi phản ánh").click().run()
+                self.assertFalse(app.exception)
+                shown = " ".join(e.value for e in [*app.warning, *app.error])
+                self.assertIn(message, shown)
+                self.assertNotIn("private", shown)
+                self.assertFalse(app.success)
+
+    def test_first_start_asks_for_nothing_and_sends_no_statistics(self):
+        import tomllib
+        for folder in (ROOT, ROOT.parent):
+            config = tomllib.loads((folder / ".streamlit" / "config.toml").read_text(encoding="utf-8"))
+            self.assertIs(config["server"]["showEmailPrompt"], False)
+            self.assertIs(config["browser"]["gatherUsageStats"], False)
+            self.assertNotIn("headless", config["server"])
+
     def test_durable_timer_retains_five_minute_warning(self):
         for remaining, warning in ((290, True), (600, False)):
             script = "import time\nfrom learning_ui import _countdown\n_countdown(42, {'id':'a'*32, 'deadline':time.time()+" + str(remaining) + "})"

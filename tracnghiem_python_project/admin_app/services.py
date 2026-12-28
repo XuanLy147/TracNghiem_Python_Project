@@ -8,7 +8,7 @@ import re
 from mysql.connector import IntegrityError
 from openpyxl import Workbook
 from shared import school, school_import, learning_repository as learning, repository, ai_tutor
-from shared import login_guard
+from shared import login_guard, student_sessions
 from shared.passwords import hash_password
 
 VN = timezone(timedelta(hours=7))
@@ -176,6 +176,7 @@ class DesktopService:
                                (username, full_name, encoded, student_id) if encoded else (username, full_name, student_id))
                 if encoded:
                     login_guard.clear(cursor, 'student', username)
+                    student_sessions.revoke_all(cursor, student_id)
                 return student_id
         except IntegrityError as exc:
             if exc.errno == 1062:

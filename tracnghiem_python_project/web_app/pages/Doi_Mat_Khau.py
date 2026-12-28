@@ -1,5 +1,5 @@
 import streamlit as st
-from auth import apply_style, require_student
+from auth import apply_style, require_student, sign_in
 from repository import Error, change_student_password
 from school_ui import heading, school_layout
 
@@ -8,6 +8,8 @@ apply_style()
 student = require_student()
 with school_layout(student=student, active="password"):
     heading("Đổi mật khẩu", "Mật khẩu mới có hiệu lực từ lần đăng nhập tiếp theo.")
+    if st.session_state.pop("password_changed", False):
+        st.success("Đã đổi mật khẩu.")
     with st.form("change_password", clear_on_submit=True):
         current = st.text_input("Mật khẩu hiện tại", type="password", key="password_current", autocomplete="current-password")
         new = st.text_input("Mật khẩu mới", type="password", key="password_new", autocomplete="new-password", help="Dùng ít nhất 6 ký tự.")
@@ -19,7 +21,9 @@ with school_layout(student=student, active="password"):
         else:
             try:
                 change_student_password(student["student_id"], current, new)
-                st.success("Đã đổi mật khẩu.")
+                sign_in(student)  # Every other browser session has just ended; keep this one.
+                st.session_state.password_changed = True
+                st.rerun()
             except ValueError as exc:
                 st.error(str(exc))
             except Error:

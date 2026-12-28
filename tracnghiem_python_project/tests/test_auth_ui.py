@@ -103,13 +103,15 @@ class AuthFormTests(unittest.TestCase):
         return app
 
     def test_student_changes_password_on_web(self):
-        with patch("repository.change_student_password") as change:
+        # sign_in starts a fresh browser session; never write one to a configured database.
+        with patch("repository.change_student_password") as change, patch("shared.student_sessions.create", return_value="fresh"):
             app = self.password_page("Cu123456", "Moi12345", "khac")
             change.assert_not_called()
             self.assertIn("chưa khớp", app.error[0].value)
             app = self.password_page("Cu123456", "Moi12345", "Moi12345")
             change.assert_called_once_with(42, "Cu123456", "Moi12345")
             self.assertTrue(app.success)
+            self.assertIn("tn_session=fresh", self.html(app))
         with patch("repository.change_student_password", side_effect=ValueError("Mật khẩu hiện tại không đúng.")):
             self.assertIn("không đúng", self.password_page("x", "Moi12345", "Moi12345").error[0].value)
 

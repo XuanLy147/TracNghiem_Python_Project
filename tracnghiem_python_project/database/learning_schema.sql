@@ -134,3 +134,12 @@ CREATE TABLE IF NOT EXISTS login_failures (
     locked_until DOUBLE NOT NULL DEFAULT 0,
     PRIMARY KEY (role,username)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS student_sessions (
+    token_hash CHAR(64) PRIMARY KEY,
+    student_id INT NOT NULL,
+    expires_at DOUBLE NOT NULL,
+    KEY ix_student_sessions_student (student_id),
+    KEY ix_student_sessions_expiry (expires_at),
+    FOREIGN KEY (student_id) REFERENCES students(student_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
