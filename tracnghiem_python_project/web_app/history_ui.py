@@ -7,6 +7,7 @@ import re
 
 import streamlit as st
 from home_ui import home_navigation, score_text
+from paging import page_controls, paged
 from repository import DIFFICULTIES, Error, attempt_result, history
 
 
@@ -85,7 +86,7 @@ def render_history(student):
                 st.rerun()
             return
         if not rows:
-            st.info("Bạn chưa hoàn thành bài thi nào. Bắt đầu một bài để theo dõi kết quả tại đây.")
+            st.info("Bạn chưa hoàn thành bài tự luyện nào. Bắt đầu một bài để theo dõi kết quả tại đây.")
             st.page_link("pages/Lam_Bai_Thi.py", label="Làm bài thi", icon=":material/quiz:")
             return
         subject_options = [None, *sorted({row["subject_name"] for row in rows})]
@@ -106,7 +107,7 @@ def render_history(student):
             st.info("Không có bài làm khớp bộ lọc. Thử chọn môn học hoặc mức độ khác.")
             return
         with st.container(key="history_list"):
-            for row in filtered:
+            for row in paged(filtered, "history_page", (subject, difficulty)):
                 with st.container(key=f"history_record_{row['attempt_id']}"):
                     identity, result, link = st.columns([3.5, 1.5, 1], vertical_alignment="center")
                     date = row["completed_at"].strftime("%d/%m/%Y")
@@ -119,6 +120,7 @@ def render_history(student):
                     with link:
                         st.page_link("pages/Chi_Tiet_Bai_Lam.py", label=f"Xem bài #{row['attempt_id']}", icon=":material/arrow_forward:",
                                      icon_position="right", query_params={"bai": str(row["attempt_id"])})
+        page_controls(len(filtered), "history_page")
 
 
 def render_detail(student):

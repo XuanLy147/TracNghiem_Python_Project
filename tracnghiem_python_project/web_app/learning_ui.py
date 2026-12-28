@@ -11,6 +11,7 @@ import ai_tutor
 from history_ui import answer_markup, parse_attempt_id
 from home_ui import score_text
 import learning_repository as learning
+from paging import page_controls, paged
 from plain_text import literal_label, plain_html
 import repository
 from school_ui import heading, school_layout, stamp, recovery_navigation
@@ -273,6 +274,9 @@ def render_practice(student):
         recovery_navigation()
 
 
+STATES = {"active": "Đang làm", "todo": "Chưa làm", "upcoming": "Sắp mở", "done": "Đã nộp", "missed": "Đã quá hạn"}
+
+
 def _assignment_changed():
     st.session_state.selected_assignment_id = st.session_state.student_assignment
     st.session_state.assignment_overview = True
@@ -322,7 +326,7 @@ def render_assignments(student):
             if not rows:
                 st.info("Bạn chưa có bài được giao. Bài sẽ xuất hiện khi giáo viên giao cho lớp của bạn.")
                 return
-            labels = {r["assignment_id"]: f"{r['title']} · {r['subject_name']} · Đóng {stamp(r['closes_at'])}" for r in rows}
+            labels = {r["assignment_id"]: f"{STATES[r['state']]} · {r['title']} · {r['subject_name']} · Đóng {stamp(r['closes_at'])}" for r in rows}
             selected = st.selectbox("Chọn bài của lớp", list(labels), index=ids.index(selected_id), format_func=labels.get, key="student_assignment", on_change=_assignment_changed)
             st.session_state.selected_assignment_id = selected
             row = next(r for r in rows if r["assignment_id"] == selected)
@@ -405,19 +409,19 @@ def render_study(student):
                         st.query_params["run"] = run["id"]
                         st.rerun()
                 return
-            items = learning.study_items(student["student_id"])
-            items = [i for i in items if (mode == "Cần ôn" and not i["understood"]) or (mode == "Đã lưu" and i["bookmarked"]) or (mode == "Chưa hiểu" and i["needs_help"])]
+            items = learning.study_groups(learning.study_items(student["student_id"]), {"Cần ôn": "review", "Đã lưu": "saved", "Chưa hiểu": "help"}[mode])
             if not items:
                 st.info("Chưa có câu hỏi trong nhóm này. Sau khi xem kết quả, bạn có thể lưu câu hoặc đánh dấu chưa hiểu.")
                 return
             st.caption(f"{len(items)} câu cần xem lại")
-            for item in items:
+            for item in paged(items, "study_page", mode):
                 with st.expander(literal_label(" ".join(item["question"]["text"].split())[:120]), key=f"study_{item['run_id']}_{item['index']}"):
-                    st.caption(literal_label(item["title"] + " · " + item["subject_name"]))
+                    st.caption(literal_label(item["title"] + " · " + item["subject_name"]) + (f" · Gặp trong {item['times']} bài" if item["times"] > 1 else ""))
                     st.html(answer_markup(item["question"]))
                     if st.button("Mở bài và lời giải", key=f"study_open_{item['run_id']}_{item['index']}"):
                         st.query_params["run"] = item["run_id"]
                         st.rerun()
+            page_controls(len(items), "study_page")
         except (ValueError, school.AccessDenied) as exc:
             st.error(str(exc))
         except repository.Error:

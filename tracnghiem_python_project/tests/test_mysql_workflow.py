@@ -21,7 +21,7 @@ from database.migrate_school import migrate as migrate_school
 from database.migrate_learning import migrate as migrate_learning
 import learning_repository as learning
 import repository
-from shared import login_guard, school
+from shared import login_guard, school, student_sessions
 from shared.passwords import hash_password
 from exam.engine import create_attempt, freeze_attempt
 from repository import AccountExists, Error, authenticate, attempt_result, history, load_questions, question_count, register_student, save_submission
@@ -906,6 +906,78 @@ class MySQLWorkflowTests(unittest.TestCase):
         with closing(connect()) as connection, closing(connection.cursor()) as cursor:
             cursor.execute("SELECT COLUMN_TYPE FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='school_assignments' AND column_name='difficulty'")
             self.assertIn("'MIXED'", str(cursor.fetchone()[0]))
+
+    def test_assignment_states_and_home_work(self):
+        _, teacher, student_id, subject, classroom, _, questions, _ = self.learning_fixture()
+        def give(title, opens, closes, now=1000):
+            with patch("learning_repository.time.time", return_value=now):
+                return learning.publish_assignment(teacher, title, [classroom], questions, opens, closes, 120)
+        give("Trễ", 100, 950, now=200), give("Sắp mở", 1500, 2500), give("Hạn gần", 900, 1200)
+        done, active = give("Xong", 900, 1900), give("Dở", 900, 1800)
+        with patch("learning_repository.time.time", return_value=1000):
+            learning.submit_run(student_id, learning.start_assignment(student_id, done)["id"])
+            learning.start_assignment(student_id, active)
+            rows = [(r["title"], r["state"]) for r in learning.student_assignments(student_id)]
+            self.assertEqual(rows, [("Dở", "active"), ("Hạn gần", "todo"), ("Bài kiểm thử", "todo"), ("Sắp mở", "upcoming"), ("Xong", "done"), ("Trễ", "missed")])
+            work = learning.home_work(student_id)
+            self.assertFalse(work["active_practice"])
+            self.assertEqual([r["title"] for r in work["active"]], ["Dở"])
+            self.assertEqual([r["title"] for r in work["todo"]], ["Hạn gần", "Bài kiểm thử"])
+            learning.start_practice(student_id, subject, "EASY", 1, 60)
+            self.assertTrue(learning.home_work(student_id)["active_practice"])
+        with patch("learning_repository.time.time", return_value=1061):
+            self.assertFalse(learning.home_work(student_id)["active_practice"])
+
+    def test_study_list_shows_a_repeated_question_once(self):
+        _, _, student_id, subject, _, _, _, _ = self.learning_fixture()
+        runs = []
+        for now in (3000, 3100, 3200):
+            with patch("learning_repository.time.time", return_value=now):
+                run = learning.start_practice(student_id, subject, "EASY", 3, 60)
+                learning.submit_run(student_id, run["id"])
+                runs.append(run["id"])
+        with patch("learning_repository.time.time", return_value=3300):
+            items = learning.study_items(student_id)
+            self.assertEqual(len(items), 9)
+            review = learning.study_groups(items, "review")
+            self.assertEqual([(i["run_id"], i["times"]) for i in review], [(runs[2], 3)] * 3)
+            learning.set_study_mark(student_id, runs[2], 0, "understood", True)
+            learning.set_study_mark(student_id, runs[0], 1, "bookmarked", True)
+            items = learning.study_items(student_id)
+            self.assertEqual(len(learning.study_groups(items, "review")), 2)
+            self.assertEqual([(i["run_id"], i["times"]) for i in learning.study_groups(items, "saved")], [(runs[0], 1)])
+            self.assertEqual(learning.study_groups(items, "help"), [])
+
+    def test_browser_session_restores_only_its_student_until_revoked(self):
+        from hashlib import sha256
+        student_id, username = self.register()
+        with patch("shared.student_sessions.time.time", return_value=10_000):
+            token, other = student_sessions.create(student_id), student_sessions.create(student_id)
+            self.assertEqual(student_sessions.restore(token), {"student_id": student_id, "username": username, "full_name": "Học viên kiểm thử"})
+            for bad in (None, "", "x", token + "x", token[:-1], "' OR 1=1 --", 5):
+                self.assertIsNone(student_sessions.restore(bad))
+            with closing(connect()) as connection, closing(connection.cursor()) as cursor:
+                cursor.execute("SELECT token_hash FROM student_sessions WHERE student_id=%s", (student_id,))
+                stored = {row[0] for row in cursor.fetchall()}
+            self.assertEqual(stored, {sha256(t.encode()).hexdigest() for t in (token, other)})
+            student_sessions.revoke(token)
+            self.assertIsNone(student_sessions.restore(token))
+            self.assertIsNotNone(student_sessions.restore(other))
+        with patch("shared.student_sessions.time.time", return_value=10_000 + student_sessions.LIFETIME_SECONDS):
+            self.assertIsNone(student_sessions.restore(other))
+
+    def test_password_changes_end_every_browser_session(self):
+        from admin_app.services import DesktopService
+        student_id, username = self.register()
+        token = student_sessions.create(student_id)
+        repository.change_student_password(student_id, "Password123!", "NewPass123")
+        self.assertIsNone(student_sessions.restore(token))
+        token = student_sessions.create(student_id)
+        desktop = DesktopService(self.school_admin())
+        desktop.save_student(student_id, username, "Đổi tên thôi", "")
+        self.assertIsNotNone(student_sessions.restore(token))
+        desktop.save_student(student_id, username, "Đổi tên thôi", "Reset1234")
+        self.assertIsNone(student_sessions.restore(token))
 
     def test_learning_draft_and_cross_grade_scope(self):
         admin, teacher, _, subject, classroom, topic, _, _ = self.learning_fixture()

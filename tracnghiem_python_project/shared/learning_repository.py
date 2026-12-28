@@ -535,16 +535,42 @@ def submit_run(student_id, run_id):
         return _public_run(cursor, _finish(cursor, row, now), now)
 
 
+def _assignment_state(row, now):
+    if row["last_run_status"] == "active":
+        return "active"
+    if now < row["opens_at"]:
+        return "upcoming"
+    if row["completed_count"]:
+        return "done"
+    return "todo" if now < row["closes_at"] else "missed"
+
+
+def home_work(student_id):
+    """What is waiting for this student, most urgent first."""
+    rows = student_assignments(student_id)
+    with legacy.transaction() as (_, cursor):
+        cursor.execute("SELECT 1 FROM exam_sessions WHERE student_id=%s AND assignment_id IS NULL AND status='active' LIMIT 1", (student_id,))
+        practice = cursor.fetchone() is not None
+    return {"active_practice": practice, **{state: [r for r in rows if r["state"] == state] for state in ("active", "todo")}}
+
+
 def student_assignments(student_id):
+    """Work to do first by closing time, then finished and missed work from the newest."""
     with legacy.transaction() as (_, cursor):
         _student(cursor, student_id)
-        _settle_student(cursor, student_id, time.time())
+        now = time.time()
+        _settle_student(cursor, student_id, now)
         cursor.execute("""SELECT a.assignment_id,a.title,a.grade,a.opens_at,a.closes_at,a.duration_seconds,a.max_attempts,a.release_policy,s.subject_name,
             (SELECT COUNT(*) FROM exam_sessions r WHERE r.student_id=%s AND r.assignment_id=a.assignment_id AND r.status='submitted') AS completed_count,
-            (SELECT r.run_id FROM exam_sessions r WHERE r.student_id=%s AND r.assignment_id=a.assignment_id ORDER BY r.session_id DESC LIMIT 1) AS last_run_id
+            (SELECT r.run_id FROM exam_sessions r WHERE r.student_id=%s AND r.assignment_id=a.assignment_id ORDER BY r.session_id DESC LIMIT 1) AS last_run_id,
+            (SELECT r.status FROM exam_sessions r WHERE r.student_id=%s AND r.assignment_id=a.assignment_id ORDER BY r.session_id DESC LIMIT 1) AS last_run_status
             FROM school_assignments a JOIN subjects s ON s.subject_id=a.subject_id WHERE EXISTS(SELECT 1 FROM assignment_classes ac JOIN class_enrollments e ON e.class_id=ac.class_id WHERE ac.assignment_id=a.assignment_id AND e.student_id=%s)
-            ORDER BY a.closes_at DESC,a.assignment_id DESC""", (student_id, student_id, student_id))
-        return cursor.fetchall()
+            ORDER BY a.closes_at DESC,a.assignment_id DESC""", (student_id,) * 4)
+        rows = cursor.fetchall()
+    for row in rows:
+        row["state"] = _assignment_state(row, now)
+    order = {"active": 0, "todo": 1, "upcoming": 2, "done": 3, "missed": 4}
+    return sorted(rows, key=lambda r: (order[r["state"]], r["closes_at"] if order[r["state"]] < 3 else -r["closes_at"]))
 
 
 def _official(completed, policy):
@@ -688,6 +714,20 @@ def study_items(student_id):
                                   "subject_name": row["result"]["subject_name"], "question": item,
                                   **{key: bool(mark.get(key)) for key in ("bookmarked", "needs_help", "understood")}})
         return items
+
+
+def study_groups(items, mode):
+    """One entry per question from study_items (newest first), pointing at the newest matching run.
+
+    review hides a question once its newest copy is understood; saved and help look at the marked copies.
+    """
+    flag = {"saved": "bookmarked", "help": "needs_help"}.get(mode)
+    groups = {}
+    for item in items:
+        if flag is None or item[flag]:
+            key = (item["question"].get("topic_id"), item["question"]["question_id"])
+            groups.setdefault(key, {**item, "times": 0})["times"] += 1
+    return [group for group in groups.values() if flag or not group["understood"]]
 
 
 def topic_progress(student_id):

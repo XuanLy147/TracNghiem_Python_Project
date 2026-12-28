@@ -60,7 +60,7 @@ class SchoolUITests(unittest.TestCase):
     def assignment_row(self):
         return dict(assignment_id=10, title="Bài của lớp", grade=6, subject_name="Toán", opens_at=time.time() - 100,
                     closes_at=time.time() + 2000, duration_seconds=1200, max_attempts=1, completed_count=0,
-                    release_policy="after_close", last_run_id="a" * 32)
+                    release_policy="after_close", last_run_id="a" * 32, state="todo")
 
     def attempts(self, *scores):
         rows = [dict(run_id=chr(97 + i) * 32, number=i + 1, status="submitted", submitted_at=1000, score=s) for i, s in enumerate(scores)]
@@ -163,6 +163,33 @@ class SchoolUITests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertTrue(app.button(key="recovery_clear_run"))
         self.assertTrue(app.button(key="recovery_sign_out"))
+
+    def test_assignment_picker_starts_with_the_state(self):
+        rows = [{**self.assignment_row(), "assignment_id": i, "state": state, "last_run_id": None} for i, state in enumerate(("active", "todo", "upcoming", "done", "missed"), 1)]
+        with patch("learning_repository.schema_ready", return_value=True), patch("learning_repository.student_assignments", return_value=rows):
+            app = self.student_page().run()
+        self.assertFalse(app.exception)
+        self.assertEqual([o.split(" · ")[0] for o in app.selectbox[0].options], ["Đang làm", "Chưa làm", "Sắp mở", "Đã nộp", "Đã quá hạn"])
+
+    def test_study_book_shows_twenty_at_a_time_and_returns_to_page_one(self):
+        def item(i):
+            question = dict(text=f"Câu {i}", options=["1", "2", "3", "4"], choice=None, correct=0, question_id=i)
+            return dict(run_id="a" * 32, index=i, title="Tự luyện", subject_name="Toán", question=question, bookmarked=i < 25, needs_help=False, understood=False)
+        with patch("learning_repository.schema_ready", return_value=True), patch("learning_repository.study_items", return_value=[item(i) for i in range(45)]):
+            app = AppTest.from_file(str(ROOT / "web_app/pages/On_Tap.py"), default_timeout=10)
+            app.session_state.student = {"student_id": 42, "username": "student", "full_name": "Học sinh"}
+            app.run()
+            self.assertFalse(app.exception)
+            self.assertEqual(len(app.expander), 20)
+            self.assertTrue(any("Trang 1 / 3" in c.value for c in app.caption))
+            app.button(key="study_page_next").click().run()
+            app.button(key="study_page_next").click().run()
+            self.assertEqual([e.label for e in app.expander][0], "Câu 40")
+            self.assertEqual(len(app.expander), 5)
+            self.assertTrue(app.button(key="study_page_next").disabled)
+            app.radio[0].set_value("Đã lưu").run()
+            self.assertTrue(any("Trang 1 / 2" in c.value for c in app.caption))
+            self.assertEqual(app.expander[0].label, "Câu 0")
 
     def test_durable_timer_retains_five_minute_warning(self):
         for remaining, warning in ((290, True), (600, False)):

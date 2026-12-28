@@ -4,12 +4,45 @@ from pathlib import Path
 
 import streamlit as st
 from auth import sign_out
+import learning_repository as learning
 from repository import DIFFICULTIES, Error, history, subjects
+from school_ui import stamp
 
 
 def score_text(value):
     text = f"{float(value):.2f}"
     return (text[:-1] if text.endswith("0") else text).replace(".", ",") + " / 10"
+
+
+def student_work(student_id):
+    """None when assignments cannot be read; the rest of the home page still works."""
+    try:
+        return learning.home_work(student_id) if learning.schema_ready() else None
+    except (Error, learning.AccessDenied):
+        return None
+
+
+def _work_row(name, detail, label, page, **link):
+    text, action = st.columns([3, 1], vertical_alignment="center")
+    text.html('<div class="home-work-row"><strong>' + escape(name) + '</strong><span>' + escape(detail) + '</span></div>')
+    with action:
+        st.page_link(page, label=label, icon=":material/arrow_forward:", icon_position="right", **link)
+
+
+def render_work(work):
+    tasks = work["active"] + work["todo"] if work else []
+    if not work or not (tasks or work["active_practice"]):
+        return
+    with st.container(key="home_work"):
+        st.html('<h2 class="home-recent-title">Việc cần làm</h2>')
+        if work["active_practice"]:
+            _work_row("Bài tự luyện đang làm dở", "Thời gian vẫn đang tính", "Làm tiếp", "pages/Lam_Bai_Thi.py")
+        for row in tasks[:3]:
+            running = row["state"] == "active"
+            _work_row(row["title"], f"{row['subject_name']} · " + ("Đang làm" if running else "Chưa làm") + f" · Hạn {stamp(row['closes_at'])}",
+                      "Làm tiếp" if running else "Vào bài", "pages/Bai_Duoc_Giao.py", query_params={"bai": str(row["assignment_id"])})
+        if len(tasks) > 3:
+            st.page_link("pages/Bai_Duoc_Giao.py", label=f"Xem cả {len(tasks)} bài")
 
 
 def recent_results(rows):
@@ -88,6 +121,7 @@ def render_home(student):
             with st.container(key="home_main"):
                 st.html('<header class="home-heading"><h1>Xin chào, ' + escape(student["full_name"]) +
                         '</h1><p>Chọn môn, mức độ và bắt đầu bài kiểm tra của bạn.</p></header>')
+                render_work(student_work(student["student_id"]))
                 with st.container(key="home_action"):
                     copy, action = st.columns([3, 1.15], gap="large", vertical_alignment="center")
                     with copy:
@@ -123,11 +157,11 @@ def render_home(student):
                 with st.container(key="home_recent"):
                     title, link = st.columns([2, 1], vertical_alignment="center")
                     with title:
-                        st.html('<h2 class="home-recent-title">Bài làm gần đây</h2>')
+                        st.html('<h2 class="home-recent-title">Bài tự luyện gần đây</h2>')
                     with link:
                         st.page_link("pages/Lich_Su_Lam_Bai.py", label="Xem tất cả lịch sử")
                     if attempts:
                         st.html(recent_results(attempts))
                     else:
-                        st.html('<div class="home-empty"><p>Bạn chưa hoàn thành bài thi nào.</p>'
+                        st.html('<div class="home-empty"><p>Bạn chưa hoàn thành bài tự luyện nào.</p>'
                                 '<p>Bắt đầu bài thi đầu tiên để xem kết quả tại đây.</p></div>')

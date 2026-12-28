@@ -105,6 +105,21 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual([call.kwargs["query_params"] for call in detail_calls], [{"bai": "101"}])
         self.assertEqual(app.session_state.history_filter_values, ("Toán học", "HARD"))
 
+    def test_index_shows_twenty_records_and_resets_the_page_on_filter(self):
+        rows = [dict(records()[0], attempt_id=i, subject_name="Toán học" if i % 2 else "Vật lý") for i in range(145, 100, -1)]
+        with patch("history_ui.history", return_value=rows):
+            app = self.app().run()
+            def shown():
+                return [c.kwargs["query_params"]["bai"] for c in self.links.call_args_list if c.args[0] == "pages/Chi_Tiet_Bai_Lam.py"]
+            self.assertEqual(len(shown()), 20)
+            self.links.reset_mock()
+            app.button(key="history_page_next").click().run()
+            self.assertEqual((len(shown()), shown()[0]), (20, "125"))
+            self.links.reset_mock()
+            app.selectbox(key="history_subject").set_value("Toán học").run()
+            self.assertFalse(app.exception)
+            self.assertEqual(shown()[0], "145")
+
     def test_legacy_keeps_aggregate_without_inventing_answers(self):
         with patch("history_ui.attempt_result", return_value={"legacy": True}), patch("history_ui.history", return_value=records()):
             app = self.app(detail=True).run()

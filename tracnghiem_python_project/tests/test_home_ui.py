@@ -18,6 +18,36 @@ def row(name="Toán học", score=8.5):
 
 
 class HomeTests(unittest.TestCase):
+    def setUp(self):
+        # Never reach a configured database from a page test.
+        work = patch("home_ui.student_work", return_value=None)
+        self.work = work.start()
+        self.addCleanup(work.stop)
+
+    def test_home_lists_work_that_is_waiting(self):
+        task = dict(assignment_id=7, title="Kiểm tra <1>", subject_name="Toán", closes_at=1_800_000_000, state="todo")
+        self.work.return_value = {"active_practice": True, "active": [], "todo": [dict(task, assignment_id=i) for i in range(7, 12)]}
+        with patch("home_ui.history", return_value=[]), patch("home_ui.subjects", return_value=[{}]), patch("streamlit.page_link") as link:
+            app = self.home().run()
+        self.assertFalse(app.exception)
+        body = " ".join(element.proto.body for element in app.get("html"))
+        self.assertIn("Việc cần làm", body)
+        self.assertIn("Kiểm tra &lt;1&gt;", body)
+        self.assertIn("Hạn 15/01/2027 15:00", body)
+        self.assertIn("Bài tự luyện đang làm dở", body)
+        calls = [(c.args[0], c.kwargs.get("label"), c.kwargs.get("query_params")) for c in link.call_args_list]
+        self.assertIn(("pages/Bai_Duoc_Giao.py", "Vào bài", {"bai": "7"}), calls)
+        self.assertIn(("pages/Bai_Duoc_Giao.py", "Xem cả 5 bài", None), calls)
+        self.assertEqual(sum(label == "Vào bài" for _, label, _ in calls), 3)
+
+    def test_home_without_work_or_learning_tables_hides_the_section(self):
+        for value in (None, {"active_practice": False, "active": [], "todo": []}):
+            self.work.return_value = value
+            with patch("home_ui.history", return_value=[]), patch("home_ui.subjects", return_value=[{}]), patch("streamlit.page_link"):
+                app = self.home().run()
+            self.assertFalse(app.exception)
+            self.assertNotIn("Việc cần làm", " ".join(element.proto.body for element in app.get("html")))
+
     def home(self):
         app = AppTest.from_file(str(WEB / "app.py"), default_timeout=10)
         app.session_state.student = {"student_id": 42, "full_name": "Học viên", "username": "learner42"}
@@ -39,7 +69,7 @@ class HomeTests(unittest.TestCase):
         self.assertFalse(app.exception)
         history.assert_called_once_with(42)
         body = " ".join(element.proto.body for element in app.get("html"))
-        self.assertIn("Bạn chưa hoàn thành", body)
+        self.assertIn("Bạn chưa hoàn thành bài tự luyện nào.", body)
         self.assertIn("Chưa có", body)
         self.assertNotIn("Toán học", body)
 

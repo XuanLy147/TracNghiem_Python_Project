@@ -41,6 +41,47 @@ class AuthFormTests(unittest.TestCase):
         self.assertNotIn("private", app.error[0].value)
         self.assertNotIn("student", app.session_state)
 
+    STUDENT = {"student_id": 42, "username": "student42", "full_name": "Học sinh"}
+
+    def html(self, app):
+        return " ".join(element.proto.body for element in app.get("html"))
+
+    def test_reload_restores_the_student_from_the_cookie(self):
+        page = str(WEB_ROOT / "pages" / "Doi_Mat_Khau.py")
+        with patch("auth.cookie_token", return_value="tok"), patch("shared.student_sessions.restore", return_value=self.STUDENT) as restore:
+            app = AppTest.from_file(page, default_timeout=10).run()
+            self.assertFalse(app.exception)
+            restore.assert_called_once_with("tok")
+            self.assertEqual(app.session_state.student, self.STUDENT)
+            self.assertFalse(app.warning)
+        with patch("auth.cookie_token", return_value="old"), patch("shared.student_sessions.restore", return_value=None):
+            app = AppTest.from_file(page, default_timeout=10).run()
+        self.assertFalse(app.exception)
+        self.assertIn("Vui lòng đăng nhập", app.warning[0].value)
+
+    def test_login_sets_the_cookie_and_logout_revokes_it(self):
+        with patch("repository.authenticate", return_value=self.STUDENT), patch("auth.cookie_token", return_value=None), \
+             patch("shared.student_sessions.create", return_value="new-token"), patch("home_ui.history", return_value=[]), \
+             patch("home_ui.subjects", return_value=[{}]), patch("home_ui.student_work", return_value=None), patch("streamlit.switch_page"):
+            app = self.app()
+            app.text_input(key="login_username").set_value("student42")
+            app.text_input(key="login_password").set_value("Secret123!")
+            app.button[0].click().run()
+            self.assertFalse(app.exception)
+            self.assertIn("tn_session=new-token", self.html(app))
+            self.assertIn("SameSite=Strict", self.html(app))
+            # Even if the old cookie is still readable and the database is down, logout must stick.
+            with patch("auth.cookie_token", return_value="new-token"), patch("shared.student_sessions.revoke", side_effect=Error("down")) as revoke, \
+                 patch("shared.student_sessions.restore", return_value=self.STUDENT) as restore:
+                app.button(key="home_sign_out").click().run()
+                app.run()
+                revoke.assert_called_with("new-token")
+                restore.assert_not_called()
+        self.assertFalse(app.exception)
+        self.assertNotIn("student", app.session_state)
+        self.assertIn("tn_session=;", self.html(app))
+        self.assertTrue(app.text_input(key="login_username"))
+
     def test_locked_login_explains_the_wait(self):
         with patch("repository.authenticate", side_effect=LoginLocked("Bạn đã nhập sai quá nhiều lần. Thử lại sau 2 phút.")):
             app = self.app()
