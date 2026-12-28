@@ -80,13 +80,23 @@ def question_count(subject_id, difficulty):
         return cursor.fetchone()["total"]
 
 
-def load_questions(subject_id, difficulty, count):
+def normalized(text):
+    """Compare question text across banks regardless of case and spacing."""
+    return " ".join(str(text).split()).casefold()
+
+
+def load_questions(subject_id, difficulty, count, exclude_texts=frozenset()):
     if difficulty not in DIFFICULTIES or type(count) is not int or not 1 <= count <= 100:
         raise ValueError("Cấu hình đề thi không hợp lệ.")
     with transaction() as (_, cursor):
-        cursor.execute("SELECT * FROM questions WHERE subject_id=%s AND difficulty_level=%s ORDER BY RAND() LIMIT %s",
-                       (subject_id, difficulty, count))
-        rows = cursor.fetchall()
+        cursor.execute("SELECT question_id,question_content FROM questions WHERE subject_id=%s AND difficulty_level=%s", (subject_id, difficulty))
+        available = [row["question_id"] for row in cursor.fetchall() if normalized(row["question_content"]) not in exclude_texts]
+        if len(available) < count:
+            raise ValueError("Ngân hàng câu hỏi vừa thay đổi hoặc không đủ câu. Vui lòng chọn lại số câu.")
+        chosen = random.SystemRandom().sample(available, count)
+        cursor.execute("SELECT * FROM questions WHERE question_id IN (" + ",".join(["%s"] * count) + ")", tuple(chosen))
+        found = {row["question_id"]: row for row in cursor.fetchall()}
+    rows = [found[i] for i in chosen if i in found]
     if len(rows) != count:
         raise ValueError("Ngân hàng câu hỏi vừa thay đổi hoặc không đủ câu. Vui lòng chọn lại số câu.")
     result = []

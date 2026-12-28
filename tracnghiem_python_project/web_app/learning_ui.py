@@ -246,9 +246,9 @@ def render_practice(student):
                     return
                 subject = st.selectbox("Môn học", list(subjects), format_func=subjects.get)
                 difficulty = st.selectbox("Mức độ", list(repository.DIFFICULTIES), format_func=repository.DIFFICULTIES.get)
-                available = repository.question_count(subject, difficulty)
+                available = learning.practice_question_count(subject, difficulty)
                 if not available:
-                    st.info("Môn và mức độ này chưa có câu hỏi.")
+                    st.info("Môn và mức độ này hiện chưa có câu để luyện. Hãy chọn mức độ hoặc môn khác.")
                     return
                 count = st.number_input("Số câu hỏi", 1, min(100, available), min(10, available))
                 minutes = int(os.getenv("EXAM_DURATION_MINUTES", "45"))

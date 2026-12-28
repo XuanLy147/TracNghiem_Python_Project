@@ -324,6 +324,20 @@ def start_assignment(student_id, assignment_id):
         return _public_run(cursor, row, now)
 
 
+def _live_questions(cursor, subject_id, now):
+    """IDs and normalized texts used by any assignment of the subject that has not closed yet."""
+    cursor.execute("SELECT questions_snapshot FROM school_assignments WHERE subject_id=%s AND closes_at>%s", (subject_id, now))
+    questions = [q for row in cursor.fetchall() for q in json.loads(row["questions_snapshot"])]
+    return {q["question_id"] for q in questions}, {legacy.normalized(q["text"]) for q in questions}
+
+
+def practice_question_count(subject_id, difficulty):
+    with legacy.transaction() as (_, cursor):
+        _, live = _live_questions(cursor, subject_id, time.time())
+        cursor.execute("SELECT question_content FROM questions WHERE subject_id=%s AND difficulty_level=%s", (subject_id, difficulty))
+        return sum(legacy.normalized(row["question_content"]) not in live for row in cursor.fetchall())
+
+
 def start_practice(student_id, subject_id, difficulty, count, duration_seconds):
     if type(duration_seconds) is not int or not 60 <= duration_seconds <= 10800:
         raise ValueError("Thời lượng chưa hợp lệ.")
@@ -335,7 +349,8 @@ def start_practice(student_id, subject_id, difficulty, count, duration_seconds):
         row = cursor.fetchone()
         if row is not None:
             return _public_run(cursor, row, now)
-        questions = legacy.load_questions(subject_id, difficulty, count)
+        _, live = _live_questions(cursor, subject_id, now)
+        questions = legacy.load_questions(subject_id, difficulty, count, exclude_texts=live)
         cursor.execute("SELECT subject_name FROM subjects WHERE subject_id=%s", (subject_id,))
         subject = cursor.fetchone()
         if subject is None:
@@ -574,10 +589,20 @@ def start_topic_practice(student_id, topic_id):
         active = cursor.fetchone()
         if active:
             raise ValueError("Bạn còn một bài tự luyện chưa nộp. Tiếp tục hoặc nộp bài đó trước.")
-        cursor.execute("SELECT q.*,t.grade,t.subject_id,t.topic_name,t.chapter_name,s.subject_name FROM school_questions q JOIN curriculum_topics t ON t.topic_id=q.topic_id JOIN subjects s ON s.subject_id=t.subject_id WHERE q.topic_id=%s AND q.state='approved' ORDER BY RAND() LIMIT 5", (topic_id,))
+        cursor.execute("SELECT q.*,t.grade,t.subject_id,t.topic_name,t.chapter_name,s.subject_name FROM school_questions q JOIN curriculum_topics t ON t.topic_id=q.topic_id JOIN subjects s ON s.subject_id=t.subject_id WHERE q.topic_id=%s AND q.state='approved'", (topic_id,))
         rows = cursor.fetchall()
         if not rows:
             raise ValueError("Chủ đề này chưa còn câu hỏi đã duyệt để luyện thêm.")
+        # A question still being tested stays out, unless this student has been shown that very version.
+        def version(text, options):
+            return legacy.normalized(text), tuple(sorted(options))
+        shown = {version(item["text"], item["options"]) for result in released for item in result["result"]["details"]}
+        live_ids, live_texts = _live_questions(cursor, rows[0]["subject_id"], now)
+        rows = [q for q in rows if version(q["question_text"], json.loads(q["options_json"])) in shown
+                or (q["question_id"] not in live_ids and legacy.normalized(q["question_text"]) not in live_texts)]
+        if not rows:
+            raise ValueError("Chủ đề này đang được dùng trong bài kiểm tra. Hãy luyện lại sau khi bài đóng.")
+        rows = random.SystemRandom().sample(rows, min(5, len(rows)))
         questions = []
         for q in rows:
             order = list(range(4))

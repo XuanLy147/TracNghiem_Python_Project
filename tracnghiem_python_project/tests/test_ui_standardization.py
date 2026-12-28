@@ -86,7 +86,7 @@ render_practice(student)
 """
         with patch("learning_repository.resume_practice", return_value=None), \
              patch("repository.subjects", return_value=[{"subject_id": 1, "subject_name": "Toán"}]), \
-             patch("repository.question_count", return_value=20):
+             patch("learning_repository.practice_question_count", return_value=20):
             app = AppTest.from_string(script).run()
             self.assertFalse(app.exception)
             html_content = " ".join(element.proto.body for element in app.get("html"))

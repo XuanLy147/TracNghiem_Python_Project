@@ -464,6 +464,41 @@ class MySQLWorkflowTests(unittest.TestCase):
             run = learning.start_assignment(student_id, assignment)
             self.assertIsNone(learning.submit_run(student_id, run["id"])["score"])
 
+    def test_topic_practice_excludes_questions_of_open_assignments(self):
+        _, teacher, student_id, _, classroom, topic, seen, first = self.learning_fixture(release="immediate")
+        with patch("learning_repository.time.time", return_value=1000):
+            secret = learning.create_question(teacher, topic, "Câu bí mật", ["1", "2", "3", "4"], 0, "EASY", "Lời giải")
+            learning.approve_question(teacher, secret, 1)
+            learning.publish_assignment(teacher, "Đang thi", [classroom], [secret, seen[0]], 900, 3000, 120)
+            learning.submit_run(student_id, learning.start_assignment(student_id, first)["id"])
+            practice = learning.start_topic_practice(student_id, topic)
+            # seen[0] is allowed: this student has already been shown its answer.
+            self.assertEqual({q["text"] for q in practice["questions"]}, {"Câu kiểm thử 0", "Câu kiểm thử 1"})
+
+    def test_topic_practice_excludes_a_revised_question_that_is_in_an_open_assignment(self):
+        _, teacher, student_id, _, classroom, topic, seen, first = self.learning_fixture(release="immediate")
+        with patch("learning_repository.time.time", return_value=1000):
+            learning.submit_run(student_id, learning.start_assignment(student_id, first)["id"])
+            learning.update_question(teacher, seen[0], 1, "Bản mới chưa ai xem", ["1", "2", "3", "4"], 0, "EASY", "Lời giải")
+            learning.approve_question(teacher, seen[0], 2)
+            learning.publish_assignment(teacher, "Đang thi", [classroom], [seen[0]], 900, 3000, 120)
+            practice = learning.start_topic_practice(student_id, topic)
+            self.assertEqual({q["text"] for q in practice["questions"]}, {"Câu kiểm thử 1"})
+
+    def test_self_practice_excludes_copied_questions_of_open_assignments(self):
+        _, teacher, student_id, subject, classroom, topic, _, _ = self.learning_fixture()
+        with patch("learning_repository.time.time", return_value=1000):
+            copied = learning.create_question(teacher, topic, "  câu HỎI 0 ", ["Một", "Hai", "Ba", "Bốn"], 1, "EASY", "Lời giải")
+            learning.approve_question(teacher, copied, 1)
+            learning.publish_assignment(teacher, "Từ câu cũ", [classroom], [copied], 900, 3000, 120)
+            with self.assertRaises(ValueError):
+                learning.start_practice(student_id, subject, "EASY", 3, 60)
+            self.assertEqual(learning.practice_question_count(subject, "EASY"), 2)
+            run = learning.start_practice(student_id, subject, "EASY", 2, 60)
+            self.assertNotIn("Câu hỏi 0", {q["text"] for q in run["questions"]})
+        with patch("learning_repository.time.time", return_value=3001):
+            self.assertEqual(learning.practice_question_count(subject, "EASY"), 3)
+
     def test_learning_draft_and_cross_grade_scope(self):
         admin, teacher, _, subject, classroom, topic, _, _ = self.learning_fixture()
         draft = learning.create_question(teacher, topic, "Chưa duyệt", ["A", "B", "C", "D"], 0, "EASY", "Lời giải")
