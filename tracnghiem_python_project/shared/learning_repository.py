@@ -93,6 +93,8 @@ def _question_values(text, options, correct, difficulty, explanation, source):
     if not isinstance(options, (list, tuple)) or len(options) != 4:
         raise ValueError("Cần đúng bốn đáp án.")
     options = [_text(option, "Đáp án", 5000) for option in options]
+    if len(set(options)) != 4:
+        raise ValueError("Bốn lựa chọn cần khác nhau.")
     if type(correct) is not int or correct not in range(4) or difficulty not in legacy.DIFFICULTIES:
         raise ValueError("Đáp án đúng hoặc mức độ không hợp lệ.")
     return text, json.dumps(options, ensure_ascii=False), correct, difficulty, _text(explanation, "Lời giải", 10000), _text(source, "Nguồn", 500, 0)

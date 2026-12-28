@@ -1,6 +1,8 @@
 """Local desktop operations; no Streamlit, HTTP server or browser dependency."""
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
+import json
 import re
 
 from mysql.connector import IntegrityError
@@ -25,6 +27,60 @@ def local_time(text):
         return datetime.strptime(text.strip(), '%Y-%m-%d %H:%M').replace(tzinfo=VN).timestamp()
     except (ValueError, AttributeError) as exc:
         raise ValueError('Nhập ngày giờ theo YYYY-MM-DD HH:MM, giờ Việt Nam. Ví dụ: 2026-11-01 08:00.') from exc
+
+
+def whole_number(text, message):
+    try:
+        return int(str(text).strip())
+    except ValueError as exc:
+        raise ValueError(message) from exc
+
+
+_QUESTION_COLUMNS = 'subject_id,difficulty_level,question_content,option_a,option_b,option_c,option_d,correct_option'
+
+
+def _practice_rows(cells_by_row):
+    """[(sheet row number, column values)] from the practice-question sheet; every error names its row."""
+    required = _QUESTION_COLUMNS.split(',')
+    headers = [str(c.value).strip().lower() if c.value is not None else '' for c in next(cells_by_row, ())]
+    if not any(headers):
+        raise ValueError('Tệp chưa có dữ liệu.')
+    if any(name not in headers for name in required):
+        raise ValueError('Thiếu cột: ' + ', '.join(name for name in required if name not in headers))
+    rows = []
+    for number, cells in enumerate(cells_by_row, 2):
+        if number > 1001:
+            raise ValueError('Tệp có quá nhiều dòng, kể cả dòng trống.')
+        if not any(c.value is not None for c in cells):
+            continue
+        if len(rows) >= 100:
+            raise ValueError('Mỗi lần nhập tối đa 100 câu.')
+        if any(c.data_type == 'f' for c in cells):
+            raise ValueError(f'Dòng {number}: không dùng công thức Excel.')
+        values = {}
+        for name in required:
+            position = headers.index(name)
+            value = cells[position].value if position < len(cells) else None
+            if value is None or not str(value).strip():
+                raise ValueError(f'Dòng {number}: ô {name} đang trống.')
+            if type(value) not in (str, int, float):
+                raise ValueError(f'Dòng {number}: ô {name} đang là ngày giờ hoặc đúng/sai. Định dạng ô thành Text rồi nhập lại nội dung.')
+            values[name] = str(value).strip()
+        subject_id = whole_number(values['subject_id'], f'Dòng {number}: subject_id cần là mã số của môn học.')
+        difficulty, label = values['difficulty_level'].upper(), values['correct_option'].upper()
+        if difficulty not in repository.DIFFICULTIES:
+            raise ValueError(f'Dòng {number}: difficulty_level cần là EASY, MEDIUM hoặc HARD.')
+        if label not in ('A', 'B', 'C', 'D'):
+            raise ValueError(f'Dòng {number}: đáp án đúng cần A/B/C/D.')
+        options = [values['option_' + key] for key in 'abcd']
+        try:
+            learning._question_values(values['question_content'], options, 'ABCD'.index(label), difficulty, 'Tự luyện', '')
+        except ValueError as exc:
+            raise ValueError(f'Dòng {number}: {exc}') from exc
+        rows.append((number, (subject_id, difficulty, values['question_content'], *options, label)))
+    if not rows:
+        raise ValueError('Tệp chưa có câu hỏi.')
+    return rows
 
 
 def student_template():
@@ -138,7 +194,8 @@ class DesktopService:
 
     def save_legacy_question(self, subject_id, question_id, text, options, correct, difficulty):
         school._id(subject_id)
-        text, _, correct, difficulty, _, _ = learning._question_values(text, options, correct, difficulty, 'Tự luyện', '')
+        text, encoded, correct, difficulty, _, _ = learning._question_values(text, options, correct, difficulty, 'Tự luyện', '')
+        options = json.loads(encoded)
         with school.transaction() as cursor:
             school._live(cursor, self.actor, school.Role.ADMIN)
             values = (text, *options, chr(65 + correct), difficulty, subject_id)
@@ -162,33 +219,25 @@ class DesktopService:
         except (BadZipFile, KeyError, OSError) as exc:
             raise ValueError('Chọn tệp .xlsx hợp lệ.') from exc
         try:
-            iterator = workbook.active.iter_rows(values_only=False)
-            headers = [c.value for c in next(iterator)]
-            required = ['subject_id','difficulty_level','question_content','option_a','option_b','option_c','option_d','correct_option']
-            if any(name not in headers for name in required):
-                raise ValueError('Thiếu cột: ' + ', '.join(required))
-            rows = []
-            for number, cells in enumerate(iterator, 2):
-                if number > 1001:
-                    raise ValueError('Tệp có quá nhiều dòng, kể cả dòng trống.')
-                if not any(c.value is not None for c in cells):
-                    continue
-                if len(rows) >= 100 or any(c.data_type == 'f' for c in cells):
-                    raise ValueError('Tối đa 100 câu và không dùng công thức Excel.')
-                values = {name: cells[headers.index(name)].value for name in required}
-                subject_id = values['subject_id']
-                school._id(subject_id)
-                options = [str(values['option_' + k] or '') for k in 'abcd']
-                label = str(values['correct_option']).upper()
-                if label not in ('A', 'B', 'C', 'D'):
-                    raise ValueError(f'Dòng {number}: đáp án đúng cần A/B/C/D.')
-                text, _, _, difficulty, _, _ = learning._question_values(str(values['question_content'] or ''), options, ord(label)-65, values['difficulty_level'], 'Tự luyện', '')
-                rows.append((subject_id, difficulty, text, *options, label))
-            if not rows:
-                raise ValueError('Tệp chưa có câu hỏi.')
+            rows = _practice_rows(workbook.active.iter_rows(values_only=False))
         finally:
             workbook.close()
         with school.transaction() as cursor:
             school._live(cursor, self.actor, school.Role.ADMIN)
-            cursor.executemany('INSERT INTO questions(subject_id,difficulty_level,question_content,option_a,option_b,option_c,option_d,correct_option) VALUES(%s,%s,%s,%s,%s,%s,%s,%s)', rows)
-        return len(rows)
+            cursor.execute('SELECT subject_id,subject_name FROM subjects FOR UPDATE')
+            names = {row['subject_id']: row['subject_name'] for row in cursor.fetchall()}
+            for number, values in rows:
+                if values[0] not in names:
+                    raise ValueError(f'Dòng {number}: không có môn học mã {values[0]}.')
+            cursor.execute(f'SELECT {_QUESTION_COLUMNS} FROM questions WHERE subject_id IN (' + ','.join(['%s'] * len(rows)) + ')', tuple(values[0] for _, values in rows))
+            # Same subject, level, text and options; the marked answer is not part of the identity.
+            known = {tuple(row.values())[:7] for row in cursor.fetchall()}
+            created, per_subject = [], Counter()
+            for _, values in rows:
+                if values[:7] not in known:
+                    known.add(values[:7])
+                    created.append(values)
+                    per_subject[names[values[0]]] += 1
+            if created:
+                cursor.executemany(f'INSERT INTO questions({_QUESTION_COLUMNS}) VALUES(%s,%s,%s,%s,%s,%s,%s,%s)', created)
+        return {'created': len(created), 'skipped': len(rows) - len(created), 'subjects': dict(per_subject)}

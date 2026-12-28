@@ -6,7 +6,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 
 from mysql.connector import Error
-from admin_app.services import DesktopService, login, student_template, VN
+from admin_app.services import DesktopService, login, student_template, whole_number, VN
 from admin_app.ui.widgets import Choice, DataTable, Form, text_window, theme, NAVY, GOLD, GROUND
 from shared import school, school_import, learning_repository as learning, ai_tutor, repository
 from shared.reports import csv_report, result_text
@@ -73,7 +73,9 @@ class DesktopApp:
             except school.AccessDenied as exc:
                 self.status.set('Quyền truy cập đã thay đổi. Tải lại hoặc đăng nhập lại.')
                 messagebox.showwarning('Không có quyền', str(exc), parent=form if form and form.winfo_exists() else self.root)
-            except ValueError as exc:
+            except (ValueError, LookupError) as exc:
+                if isinstance(exc, (KeyError, IndexError)):  # Programming errors, not messages for people.
+                    exc = 'Không xử lý được thao tác. Tải lại danh sách rồi thử lại.'
                 self.status.set(str(exc))
                 if form and form.winfo_exists():
                     form.feedback.configure(text=str(exc))
@@ -407,7 +409,10 @@ class DesktopApp:
         def render(rows):
             tools = self.tools()
             def create():
-                form = self.form('Thêm năm học', lambda v, f: self.save(lambda: school.create_school_year(self.actor, int(v['start'])), f, self.years))
+                def submit(v, f):
+                    start = whole_number(v['start'], 'Năm bắt đầu cần là số, ví dụ 2026.')
+                    self.save(lambda: school.create_school_year(self.actor, start), f, self.years)
+                form = self.form('Thêm năm học', submit)
                 form.field('start', 'Năm bắt đầu', datetime.now(VN).year)
             self.button(tools, 'Thêm năm học', create, True)
             self.button(tools, 'Tải lại', self.years)
@@ -622,7 +627,11 @@ class DesktopApp:
                             raise ValueError('Tệp tối đa 5 MB.')
                         data=Path(path).read_bytes()
                         if messagebox.askyesno('Nhập câu hỏi tự luyện','Nhập tệp theo định dạng cũ? Tối đa 100 câu, ghi toàn bộ hoặc rollback nếu lỗi; chưa tự gán khối/chương.',parent=self.root):
-                            self.run(lambda:self.service.import_legacy(data),lambda _:load())
+                            def imported(result):
+                                names=', '.join(f'{name}: {count}' for name,count in result['subjects'].items())
+                                messagebox.showinfo('Nhập câu hỏi tự luyện',f"Đã nhập {result['created']} câu"+(f' ({names})' if names else '')+(f", bỏ qua {result['skipped']} câu trùng" if result['skipped'] else '')+'.',parent=self.root)
+                                load()
+                            self.run(lambda:self.service.import_legacy(data),imported)
                 self.button(actions,'Thêm câu',edit,True)
                 self.button(actions,'Sửa câu',lambda:edit(table.selected()))
                 self.button(actions,'Nhập Excel',import_file)

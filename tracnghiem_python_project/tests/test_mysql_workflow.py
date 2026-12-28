@@ -729,6 +729,151 @@ class MySQLWorkflowTests(unittest.TestCase):
         desktop.save_legacy_question(subject, None, "Có khoảng trắng", [" x ", "y", "z ", "t"], 0, "EASY")
         self.assertEqual([desktop.legacy_questions(subject)[0]["option_" + k] for k in "abcd"], ["x", "y", "z", "t"])
 
+    def other_class(self, admin, grade=6, start_year=2050):
+        return school.create_class(admin, school.create_school_year(admin, start_year), grade, "6B_" + uuid4().hex[:8])
+
+    def test_unenroll_only_without_class_work(self):
+        admin, teacher, student_id, _, classroom, _, _, assignment = self.learning_fixture()
+        idle, _ = self.register()
+        school.enroll_student(admin, classroom, idle)
+        with self.assertRaises(school.AccessDenied):
+            school.unenroll_student(teacher, classroom, idle)
+        school.unenroll_student(admin, classroom, idle)
+        self.assertEqual([s["student_id"] for s in school.class_roster(admin, classroom)], [student_id])
+        with self.assertRaises(LookupError):
+            school.unenroll_student(admin, classroom, idle)
+        with patch("learning_repository.time.time", return_value=1000):
+            learning.submit_run(student_id, learning.start_assignment(student_id, assignment)["id"])
+        with self.assertRaisesRegex(school.SchoolConflict, "đã có bài làm"):
+            school.unenroll_student(admin, classroom, student_id)
+        self.assertEqual(len(school.class_roster(admin, classroom)), 1)
+
+    def test_transfer_keeps_scores_in_the_old_class_report(self):
+        admin, teacher, student_id, _, classroom, _, _, assignment = self.learning_fixture()
+        target, wrong_year = self.other_class(admin), self.other_class(admin, start_year=2052)
+        with patch("learning_repository.time.time", return_value=1000), patch("shared.school.time.time", return_value=1000):
+            run = learning.start_assignment(student_id, assignment)
+            with self.assertRaisesRegex(school.SchoolConflict, "đang làm"):
+                school.transfer_student(admin, student_id, classroom, target)
+            learning.submit_run(student_id, run["id"])
+            with self.assertRaises(school.AccessDenied):
+                school.transfer_student(teacher, student_id, classroom, target)
+            for bad in (wrong_year, classroom, 2_147_483_647):
+                with self.assertRaises((ValueError, LookupError)):
+                    school.transfer_student(admin, student_id, classroom, bad)
+            school.transfer_student(admin, student_id, classroom, target)
+            self.assertEqual([s["student_id"] for s in school.class_roster(admin, target)], [student_id])
+            self.assertEqual(school.class_roster(admin, classroom), [])
+            self.assertEqual(learning.student_assignments(student_id), [])
+            [pupil] = learning.assignment_report(teacher, assignment)["students"]
+            self.assertEqual((pupil["student_id"], pupil["class_name"], pupil["score"], pupil["status"]), (student_id, "Đã chuyển lớp", 0, "Đã nộp"))
+
+    def test_extend_assignment_only_later_and_before_it_closes(self):
+        admin, teacher, student_id, _, _, _, _, assignment = self.learning_fixture()
+        with patch("learning_repository.time.time", return_value=1950):
+            run = learning.start_assignment(student_id, assignment)
+            for wrong in (2000, 1960, float("nan"), "3000"):
+                with self.assertRaises(ValueError):
+                    learning.extend_assignment(teacher, assignment, wrong)
+            with self.assertRaises(school.AccessDenied):
+                learning.extend_assignment(self.teacher(admin), assignment, 3000)
+            learning.extend_assignment(teacher, assignment, 3000)
+            self.assertEqual(learning.staff_assignments(teacher)[0]["closes_at"], 3000)
+            self.assertEqual(learning.get_run(student_id, run["id"])["deadline"], 2000)
+        with patch("learning_repository.time.time", return_value=3000), self.assertRaisesRegex(ValueError, "đã đóng"):
+            learning.extend_assignment(teacher, assignment, 4000)
+
+    def test_close_early_submits_saved_answers_and_blocks_new_attempts(self):
+        admin, teacher, student_id, _, classroom, _, _, assignment = self.learning_fixture(max_attempts=2)
+        late, _ = self.register()
+        school.enroll_student(admin, classroom, late)
+        with patch("learning_repository.time.time", return_value=800), self.assertRaisesRegex(ValueError, "chưa mở"):
+            learning.close_assignment(teacher, assignment)
+        with patch("learning_repository.time.time", return_value=1000):
+            run = learning.start_assignment(student_id, assignment)
+            learning.save_answer(student_id, run["id"], 0, self.correct_answers(run["id"])[0])
+            with self.assertRaises(school.AccessDenied):
+                learning.close_assignment(self.teacher(admin), assignment)
+            self.assertEqual(learning.close_assignment(teacher, assignment), 1)
+            self.assertEqual(learning.get_run(student_id, run["id"])["result"]["score"], 5.0)
+            for student in (student_id, late):
+                with self.assertRaises(ValueError):
+                    learning.start_assignment(student, assignment)
+            with self.assertRaisesRegex(ValueError, "đã đóng"):
+                learning.close_assignment(teacher, assignment)
+
+    def test_worker_finishes_runs_of_an_assignment_closed_by_an_interrupted_action(self):
+        _, _, student_id, _, _, _, _, assignment = self.learning_fixture()
+        with patch("learning_repository.time.time", return_value=1000):
+            learning.expire_due_sessions()
+            run = learning.start_assignment(student_id, assignment)
+            self.execute("UPDATE school_assignments SET closes_at=1000 WHERE assignment_id=%s", (assignment,))
+            self.assertEqual(learning.expire_due_sessions(), 1)
+            self.assertEqual(learning.get_run(student_id, run["id"])["status"], "submitted")
+
+    def test_cancel_assignment_only_before_anyone_starts(self):
+        admin, teacher, student_id, _, classroom, _, questions, assignment = self.learning_fixture()
+        with patch("learning_repository.time.time", return_value=1000):
+            unused = learning.publish_assignment(teacher, "Giao nhầm", [classroom], questions, 900, 2000, 120)
+            with self.assertRaises(school.AccessDenied):
+                learning.cancel_assignment(self.teacher(admin), unused)
+            learning.cancel_assignment(teacher, unused)
+            self.assertEqual([a["assignment_id"] for a in learning.student_assignments(student_id)], [assignment])
+            learning.start_assignment(student_id, assignment)
+            with self.assertRaisesRegex(school.SchoolConflict, "đã có học sinh làm"):
+                learning.cancel_assignment(teacher, assignment)
+            self.assertEqual(len(learning.staff_assignments(teacher)), 1)
+
+    def test_delete_topic_questions_and_topics(self):
+        admin, teacher, student_id, _, _, topic, questions, assignment = self.learning_fixture()
+        with self.assertRaises(school.SchoolConflict):
+            learning.delete_topic(teacher, topic)
+        with self.assertRaises(school.AccessDenied):
+            learning.delete_question(self.teacher(admin), questions[0], 1)
+        with self.assertRaises(school.SchoolConflict):
+            learning.delete_question(teacher, questions[0], 9)
+        learning.delete_question(teacher, questions[0], 1)
+        learning.delete_question(admin, questions[1], 1)
+        learning.delete_topic(teacher, topic)
+        with patch("learning_repository.time.time", return_value=1000):
+            self.assertEqual(len(learning.start_assignment(student_id, assignment)["questions"]), 2)
+
+    def test_delete_class_and_subject_only_when_unused(self):
+        admin, teacher, student_id, subject, classroom, topic, _, _ = self.learning_fixture()
+        for busy in (lambda: school.delete_class(admin, classroom), lambda: school.delete_subject(admin, subject)):
+            with self.assertRaises(school.SchoolConflict):
+                busy()
+        empty_class, empty_subject = self.other_class(admin), school.create_subject(admin, "Môn nhầm " + uuid4().hex[:8])
+        with self.assertRaises(school.AccessDenied):
+            school.delete_class(teacher, empty_class)
+        with self.assertRaises(school.AccessDenied):
+            school.delete_subject(teacher, empty_subject)
+        school.delete_class(admin, empty_class)
+        school.delete_subject(admin, empty_subject)
+        self.assertNotIn(empty_class, [c["class_id"] for c in school.classes_for(admin)])
+        self.assertNotIn(empty_subject, [s["subject_id"] for s in school.allowed_subjects(admin)])
+        # quiz_attempts and questions cascade in the schema: history must survive a refused delete.
+        pupil, _ = self.register()
+        used = self.bank()
+        save_submission(self.submission(pupil, used), pupil)
+        with self.assertRaises(school.SchoolConflict):
+            school.delete_subject(admin, used)
+        self.assertEqual((len(history(pupil)), question_count(used, "EASY")), (1, 3))
+
+    def test_delete_practice_question_keeps_answered_ones(self):
+        from admin_app.services import DesktopService
+        admin, subject, (student_id, _) = self.school_admin(), self.bank(), self.register()
+        desktop = DesktopService(admin)
+        desktop.save_legacy_question(subject, None, "Chưa ai làm", ["1", "2", "3", "4"], 0, "HARD")
+        save_submission(self.submission(student_id, subject), student_id)
+        rows = desktop.legacy_questions(subject)
+        with self.assertRaises(school.AccessDenied):
+            DesktopService(self.teacher(admin)).delete_legacy_question(rows[0]["question_id"])
+        desktop.delete_legacy_question(rows[0]["question_id"])
+        with self.assertRaises(school.SchoolConflict):
+            desktop.delete_legacy_question(rows[1]["question_id"])
+        self.assertEqual(len(desktop.legacy_questions(subject)), 3)
+
     def test_learning_draft_and_cross_grade_scope(self):
         admin, teacher, _, subject, classroom, topic, _, _ = self.learning_fixture()
         draft = learning.create_question(teacher, topic, "Chưa duyệt", ["A", "B", "C", "D"], 0, "EASY", "Lời giải")

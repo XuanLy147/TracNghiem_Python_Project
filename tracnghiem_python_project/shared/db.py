@@ -12,6 +12,8 @@ DB_CONFIG = {
     "password": os.getenv("DB_PASSWORD", ""),
     "connection_timeout": 5,
     "charset": "utf8mb4",
+    # XAMPP is lax by default and silently cuts values that do not fit their column.
+    "sql_mode": "STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION",
 }
 logger = logging.getLogger(__name__)
 

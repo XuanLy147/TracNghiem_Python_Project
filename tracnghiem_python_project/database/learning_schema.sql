@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS school_questions (
     topic_id INT NOT NULL,
     difficulty ENUM('EASY','MEDIUM','HARD') NOT NULL,
     question_text TEXT NOT NULL,
-    options_json TEXT NOT NULL,
+    options_json LONGTEXT NOT NULL,
     correct_index TINYINT UNSIGNED NOT NULL,
     explanation TEXT NOT NULL,
     source_reference VARCHAR(500) NOT NULL DEFAULT '',

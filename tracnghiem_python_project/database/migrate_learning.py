@@ -8,6 +8,14 @@ from database.migrate_web import migrate as migrate_web
 from shared.db import connect
 
 
+def _upgrade_column(cursor, table, column, wanted, definition):
+    """Widen a column created by an earlier version; skipped once it already matches."""
+    cursor.execute("SELECT COLUMN_TYPE FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=%s AND column_name=%s", (table, column))
+    current = cursor.fetchone()[0]
+    if (current.decode() if isinstance(current, bytes) else current).lower() != wanted.lower():
+        cursor.execute(f"ALTER TABLE {table} MODIFY {column} {definition}")
+
+
 def migrate():
     migrate_web()
     migrate_school()
@@ -20,6 +28,7 @@ def migrate():
             for statement in statements.split(";"):
                 if statement.strip():
                     cursor.execute(statement)
+            _upgrade_column(cursor, "school_questions", "options_json", "longtext", "LONGTEXT NOT NULL")
             connection.commit()
         finally:
             cursor.close()
