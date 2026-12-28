@@ -10,6 +10,15 @@ def hash_password(password, minimum_length=6):
     return bcrypt.hashpw(encoded, bcrypt.gensalt()).decode("ascii")
 
 
+def replacement_hash(current, new, stored):
+    """Hash for a password its owner is changing; refuses without proof of the old one."""
+    if not verify_password(current, stored)[0]:
+        raise ValueError("Mật khẩu hiện tại không đúng.")
+    if new == current:
+        raise ValueError("Mật khẩu mới cần khác mật khẩu hiện tại.")
+    return hash_password(new)
+
+
 def verify_password(password, stored):
     """Returns (valid, needs_upgrade), supporting existing plaintext student rows."""
     encoded = password.encode("utf-8")

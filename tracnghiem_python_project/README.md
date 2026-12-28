@@ -27,6 +27,8 @@ $env:DB_PASSWORD = ''
 
 - Database mới: nhập `database/tracnghiem_python2.sql` một lần rồi chạy migration bên dưới.
 - Database đã có: sao lưu rồi chỉ chạy migration, không nhập lại seed.
+- **Bắt buộc chạy migration sau mỗi lần cập nhật code**; thiếu bảng mới thì cả web và desktop đều không đăng nhập được.
+- Quản trị mẫu là `admin` / `123456`; ứng dụng bắt đổi mật khẩu ngay lần đăng nhập đầu.
 
 ```powershell
 python database/migrate_learning.py

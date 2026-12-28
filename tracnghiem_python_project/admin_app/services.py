@@ -6,6 +6,7 @@ import re
 from mysql.connector import IntegrityError
 from openpyxl import Workbook
 from shared import school, school_import, learning_repository as learning, repository, ai_tutor
+from shared import login_guard
 from shared.passwords import hash_password
 
 VN = timezone(timedelta(hours=7))
@@ -103,6 +104,8 @@ class DesktopService:
                     raise ValueError('Học sinh không còn tồn tại. Tải lại danh sách.')
                 cursor.execute('UPDATE students SET username=%s,full_name=%s' + (',password_hash=%s' if encoded else '') + ' WHERE student_id=%s',
                                (username, full_name, encoded, student_id) if encoded else (username, full_name, student_id))
+                if encoded:
+                    login_guard.clear(cursor, 'student', username)
                 return student_id
         except IntegrityError as exc:
             if exc.errno == 1062:

@@ -27,6 +27,8 @@ if student is None:
                         st.rerun()
                     else:
                         st.error("Tên đăng nhập hoặc mật khẩu không đúng.")
+                except ValueError as exc:
+                    st.error(str(exc))
                 except Error:
                     st.error("Chưa kết nối được hệ thống. Vui lòng thử lại sau.")
         account_switch()

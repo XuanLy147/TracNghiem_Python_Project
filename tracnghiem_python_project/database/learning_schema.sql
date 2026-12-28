@@ -125,3 +125,12 @@ CREATE TABLE IF NOT EXISTS ai_explanations (
     KEY ix_ai_pending (state,requested_at),
     FOREIGN KEY (run_id,student_id) REFERENCES exam_sessions(run_id,student_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS login_failures (
+    role VARCHAR(10) NOT NULL,
+    username VARCHAR(50) NOT NULL,
+    failures INT NOT NULL DEFAULT 0,
+    window_start DOUBLE NOT NULL,
+    locked_until DOUBLE NOT NULL DEFAULT 0,
+    PRIMARY KEY (role,username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -36,7 +36,7 @@ def recent_results(rows):
 
 
 def home_navigation(student, active="home"):
-    active_idx = {"home": 1, "exam": 2, "history": 3, "assignments": 4, "study": 5}.get(active, 1)
+    active_idx = {"home": 1, "exam": 2, "history": 3, "assignments": 4, "study": 5, "password": 0}.get(active, 1)
     with st.container(key="home_rail"):
         st.html('<p class="home-product">Hệ thống <br>trắc nghiệm</p>')
         with st.container(key="home_nav"):
@@ -64,6 +64,7 @@ def home_navigation(student, active="home"):
         with st.container(key="home_account"):
             st.html('<p class="home-account-name"><span class="home-person-icon" aria-hidden="true"></span>'
                     '<span>' + escape(student["full_name"]) + '</span></p>')
+            st.page_link("pages/Doi_Mat_Khau.py", label="Đổi mật khẩu", icon=":material/key:")
             if st.button("Đăng xuất", icon=":material/logout:", key="home_sign_out", width="stretch"):
                 sign_out()
                 st.switch_page("app.py")

@@ -7,6 +7,7 @@ from unittest.mock import patch
 WEB_ROOT = Path(__file__).resolve().parents[1] / "web_app"
 sys.path.insert(0, str(WEB_ROOT))
 from repository import Error
+from shared.login_guard import LoginLocked
 from streamlit.testing.v1 import AppTest
 
 
@@ -39,6 +40,37 @@ class AuthFormTests(unittest.TestCase):
         self.assertIn("Vui lòng thử lại", app.error[0].value)
         self.assertNotIn("private", app.error[0].value)
         self.assertNotIn("student", app.session_state)
+
+    def test_locked_login_explains_the_wait(self):
+        with patch("repository.authenticate", side_effect=LoginLocked("Bạn đã nhập sai quá nhiều lần. Thử lại sau 2 phút.")):
+            app = self.app()
+            app.text_input(key="login_username").set_value("student_new")
+            app.text_input(key="login_password").set_value("Secret123!")
+            app.button[0].click().run()
+        self.assertFalse(app.exception)
+        self.assertIn("Thử lại sau 2 phút", app.error[0].value)
+
+    def password_page(self, current, new, confirm):
+        app = AppTest.from_file(str(WEB_ROOT / "pages" / "Doi_Mat_Khau.py"), default_timeout=10)
+        app.session_state.student = {"student_id": 42, "username": "student42", "full_name": "Học sinh"}
+        app.run()
+        self.assertFalse(app.exception)
+        for key, value in (("password_current", current), ("password_new", new), ("password_confirm", confirm)):
+            app.text_input(key=key).set_value(value)
+        next(b for b in app.button if b.label == "Lưu mật khẩu mới").click().run()
+        self.assertFalse(app.exception)
+        return app
+
+    def test_student_changes_password_on_web(self):
+        with patch("repository.change_student_password") as change:
+            app = self.password_page("Cu123456", "Moi12345", "khac")
+            change.assert_not_called()
+            self.assertIn("chưa khớp", app.error[0].value)
+            app = self.password_page("Cu123456", "Moi12345", "Moi12345")
+            change.assert_called_once_with(42, "Cu123456", "Moi12345")
+            self.assertTrue(app.success)
+        with patch("repository.change_student_password", side_effect=ValueError("Mật khẩu hiện tại không đúng.")):
+            self.assertIn("không đúng", self.password_page("x", "Moi12345", "Moi12345").error[0].value)
 
     def test_password_mismatch_never_inserts_an_account(self):
         with patch("repository.register_student") as register:

@@ -12,6 +12,9 @@ from shared import school, school_import, learning_repository as learning, ai_tu
 from shared.reports import csv_report, result_text
 
 
+DEFAULT_ADMIN_PASSWORD = '123456'  # Shipped in database/tracnghiem_python2.sql.
+
+
 def year_name(row):
     return f"{row['start_year']}–{row['start_year'] + 1}"
 
@@ -144,14 +147,38 @@ class DesktopApp:
                 if actor is None:
                     self.status.set('Sai tài khoản/mật khẩu hoặc tài khoản đã bị khóa.')
                     return
-                self.actor, self.service = actor, DesktopService(actor)
-                self.dashboard()
+                self.signed_in(actor, secret)
             self.run(work, success)
         ttk.Button(right, text='Đăng nhập', style='Primary.TButton', command=lambda: self.action(submit)).pack(fill='x')
         password.bind('<Return>', lambda _: self.action(submit))
         username.bind('<Return>', lambda _: password.focus_set())
         ttk.Label(right, textvariable=self.status, style='Subtitle.TLabel', wraplength=440).pack(anchor='w', pady=(18, 0))
         username.focus_set()
+
+    def signed_in(self, actor, secret):
+        self.actor, self.service = actor, DesktopService(actor)
+        if actor.role is school.Role.ADMIN and secret == DEFAULT_ADMIN_PASSWORD:
+            self.clear()
+            ttk.Label(self.root, text='Đổi mật khẩu mặc định', style='Title.TLabel').pack(anchor='w', padx=40, pady=(40, 8))
+            ttk.Label(self.root, text='Tài khoản quản trị đang dùng mật khẩu mặc định mà ai cũng biết. Đặt mật khẩu mới để tiếp tục.', style='Subtitle.TLabel', wraplength=700).pack(anchor='w', padx=40)
+            self.password_form(self.dashboard, current=secret, on_cancel=self.logout)
+        else:
+            self.dashboard()
+
+    def password_form(self, done, current=None, on_cancel=None):
+        def submit(v, f):
+            if v['new'] != v['confirm']:
+                raise ValueError('Hai mật khẩu mới không khớp.')
+            old = v['current'] if current is None else current
+            self.save(lambda: school.change_own_password(self.actor, old, v['new']), f, done)
+        form = Form(self.root, 'Đổi mật khẩu', submit, 'Lưu mật khẩu mới', 'Mật khẩu tối thiểu 6 ký tự.', on_cancel=on_cancel)
+        if current is None:
+            form.field('current', 'Mật khẩu hiện tại', password=True)
+        form.field('new', 'Mật khẩu mới', password=True)
+        form.field('confirm', 'Nhập lại mật khẩu mới', password=True)
+
+    def change_password(self):
+        self.password_form(lambda: self.status.set('Đã đổi mật khẩu.'))
 
     def dashboard(self):
         self.clear()
@@ -170,6 +197,7 @@ class DesktopApp:
         account.pack(side='bottom', fill='x', padx=22, pady=22)
         tk.Label(account, text=self.actor.full_name, wraplength=175, justify='left', bg=NAVY, fg='white', font=('Segoe UI', 11, 'bold')).pack(anchor='w')
         tk.Label(account, text='Quản trị local' if self.service.admin else 'Giáo viên local', bg=NAVY, fg='#D9E4F0', font=('Segoe UI', 10)).pack(anchor='w', pady=(4, 12))
+        ttk.Button(account, text='Đổi mật khẩu', command=lambda: self.action(self.change_password)).pack(fill='x', pady=(0, 8))
         ttk.Button(account, text='Đăng xuất', command=lambda: self.action(self.logout)).pack(fill='x')
         shell = ttk.Frame(self.root)
         shell.pack(fill='both', expand=True)
@@ -406,7 +434,17 @@ class DesktopApp:
                 if messagebox.askyesno('Cập nhật giáo viên', ('Khóa' if row['is_active'] else 'Mở khóa') + ' tài khoản ' + row['username'] + '?', parent=self.root):
                     self.run(lambda: school.set_teacher_active(self.actor, row['teacher_id'], not row['is_active']), lambda _: self.teachers())
             self.button(tools, 'Tạo giáo viên', create, True)
+            def reset():
+                row = table.selected()
+                def submit(v, f):
+                    if v['password'] != v['confirm']:
+                        raise ValueError('Hai mật khẩu không khớp.')
+                    self.save(lambda: school.reset_teacher_password(self.actor, row['teacher_id'], v['password']), f, self.teachers)
+                form = self.form('Đặt lại mật khẩu · ' + row['username'], submit, note='Báo mật khẩu mới cho giáo viên và nhắc họ đổi lại sau khi đăng nhập.')
+                form.field('password','Mật khẩu mới',password=True)
+                form.field('confirm','Nhập lại mật khẩu',password=True)
             self.button(tools, 'Khóa / mở khóa', toggle)
+            self.button(tools, 'Đặt lại mật khẩu', reset)
             self.button(tools, 'Tải lại', self.teachers)
         self.run(lambda: school.teachers(self.actor), render)
 

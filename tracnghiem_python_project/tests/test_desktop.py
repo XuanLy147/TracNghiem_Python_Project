@@ -159,6 +159,39 @@ assert cancelled==[1,1], 'a successful save closes without the cancel callback'
 root.destroy()
 ''')
 
+    def test_default_admin_must_change_password_before_anything_else(self):
+        self.run_tk('''import time, tkinter as tk
+from unittest.mock import patch
+from admin_app.ui.desktop import DesktopApp
+from admin_app.ui.widgets import Form
+from admin_app.services import DesktopService
+from shared import school
+root=tk.Tk(); root.withdraw()
+admin=school.Account(school.Role.ADMIN,1,'admin','admin')
+def forms(): return [w for w in root.winfo_children() if isinstance(w,Form)]
+def settle(app):
+    while app.pending: app.poll(); time.sleep(.01)
+with patch.object(DesktopService,'class_data',return_value=([],[])), patch('shared.school.change_own_password') as change:
+    app=DesktopApp(root)
+    app.signed_in(admin,'123456')
+    assert len(forms())==1 and not hasattr(app,'nav'), 'no dashboard before the change'
+    forms()[0].request_close()
+    assert app.actor is None and not forms(), 'cancelling signs out'
+    app.signed_in(admin,'123456')
+    form=forms()[0]; form.withdraw()
+    form.fields['new'][0].insert(0,'Moi12345'); form.fields['confirm'][0].insert(0,'khac')
+    form.save(); settle(app)
+    change.assert_not_called()
+    form.fields['confirm'][0].delete(0,'end'); form.fields['confirm'][0].insert(0,'Moi12345')
+    form.save(); settle(app)
+    change.assert_called_once_with(admin,'123456','Moi12345')
+    assert set(app.nav)>={'classes','students'} and not forms()
+    app.logout()
+    app.signed_in(admin,'Moi12345'); settle(app)
+    assert not forms() and app.actor==admin
+app.close()
+''')
+
     def test_scrollable_question_form_preserves_values_and_fixed_actions(self):
         script = '''import tkinter as tk
 from admin_app.ui.widgets import Form

@@ -10,8 +10,9 @@ from enum import Enum
 import re
 
 from mysql.connector import IntegrityError
+from shared import login_guard
 from shared.db import connect
-from shared.passwords import hash_password, verify_password
+from shared.passwords import hash_password, replacement_hash, verify_password
 
 
 class Role(str, Enum):
@@ -88,18 +89,44 @@ def authenticate_account(role, username, password):
     table, identifier, full_name = _ACCOUNTS[role]
     active = " AND is_active=1" if role is Role.TEACHER else ""
     with transaction() as cursor:
+        login_guard.check(cursor, role.value, username)
         cursor.execute(f"SELECT {identifier} AS account_id,username,{full_name} AS full_name,password_hash "
                        f"FROM {table} WHERE username=%s{active} FOR UPDATE", (username.strip(),))
         row = cursor.fetchone()
-        if row is None:
-            return None
-        valid, upgrade = verify_password(password, row["password_hash"])
+        valid, upgrade = verify_password(password, row["password_hash"]) if row else (False, False)
         if not valid:
+            login_guard.record_failure(cursor, role.value, username)
             return None
+        login_guard.clear(cursor, role.value, username)
         if upgrade:
             cursor.execute(f"UPDATE {table} SET password_hash=%s WHERE {identifier}=%s",
                            (hash_password(password, minimum_length=0), row["account_id"]))
         return Account(role, row["account_id"], row["username"], row["full_name"])
+
+
+def change_own_password(actor, current, new):
+    _roles(actor, Role.ADMIN, Role.TEACHER)
+    table, identifier, _ = _ACCOUNTS[actor.role]
+    with transaction() as cursor:
+        _live(cursor, actor, Role.ADMIN, Role.TEACHER)
+        cursor.execute(f"SELECT username,password_hash FROM {table} WHERE {identifier}=%s", (actor.account_id,))
+        row = cursor.fetchone()
+        cursor.execute(f"UPDATE {table} SET password_hash=%s WHERE {identifier}=%s", (replacement_hash(current, new, row["password_hash"]), actor.account_id))
+        login_guard.clear(cursor, actor.role.value, row["username"])
+
+
+def reset_teacher_password(actor, teacher_id, new):
+    _roles(actor, Role.ADMIN)
+    _id(teacher_id)
+    encoded = hash_password(new)
+    with transaction() as cursor:
+        _live(cursor, actor, Role.ADMIN)
+        cursor.execute("SELECT username FROM teachers WHERE teacher_id=%s FOR UPDATE", (teacher_id,))
+        row = cursor.fetchone()
+        if row is None:
+            raise LookupError("Không tìm thấy giáo viên.")
+        cursor.execute("UPDATE teachers SET password_hash=%s WHERE teacher_id=%s", (encoded, teacher_id))
+        login_guard.clear(cursor, Role.TEACHER.value, row["username"])
 
 
 def create_teacher(actor, username, password, full_name):

@@ -100,6 +100,9 @@ class SchoolUITests(unittest.TestCase):
             app.radio[0].set_value(2).run()
             save_answer.assert_called_once_with(42, "a" * 32, 0, 2)
             self.assertEqual(app.radio[0].value, 2)
+            jump = app.button(key="durable_desktop_" + "a" * 32 + "_0")
+            self.assertEqual((jump.label, jump.icon), ("1", ""))
+            self.assertIn("đã trả lời, đang xem", jump.help)
 
     def test_exam_and_review_show_markdown_characters_literally(self):
         run = dict(id="a" * 32, assignment_id=10, status="active", title="Bài của lớp", subject_name="Toán", difficulty="EASY",
@@ -112,6 +115,8 @@ class SchoolUITests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertIn("Tính 2*3*4 và &lt;b&gt;", " ".join(element.proto.body for element in app.get("html")))
         self.assertEqual(app.radio[0].options[0], r"A 8\*pi\*2")
+        body = " ".join(element.proto.body for element in app.get("html"))
+        self.assertIn('class="legend"', body)
         detail = dict(text="Hai", options=["1", "2", "3", "4"], choice=None, correct=1, explanation="Vì 2*3*4\n= 24", source_reference="Sách *A*")
         result = dict(subject_name="Toán", score=0, correct=0, total=1, unanswered=1, details=[detail])
         app = AppTest.from_string("from learning_ui import result_answers\nresult_answers(" + repr(result) + ", 'x')").run()
@@ -170,16 +175,25 @@ class SchoolUITests(unittest.TestCase):
     def test_resumed_practice_keeps_result_destination_after_submit_rerun(self):
         run = {"id": "b" * 32, "assignment_id": None, "status": "active"}
         script = "from learning_ui import render_practice\nrender_practice({'student_id':42,'full_name':'Học sinh kiểm thử'})"
-        with patch("learning_repository.resume_practice", return_value=run) as resume, \
+        with patch("learning_repository.resume_practice", return_value=run) as resume, patch("repository.subjects", return_value=[]), \
              patch("learning_repository.get_run", return_value=run), patch("learning_ui.render_run", return_value=run):
             app = AppTest.from_string(script).run()
             self.assertFalse(app.exception)
             run["status"] = "submitted"
             app.run()
+            self.assertFalse(app.exception)
+            self.assertEqual(resume.call_count, 1)
+            body = " ".join(element.proto.body for element in app.get("html"))
+            self.assertIn("Kết quả tự luyện", body)
+            self.assertIn(":nth-child(2) a", body)
+            # Opening "Làm bài thi" from the menu has no run in the URL and must offer a new exam.
+            resume.return_value = None
+            app.query_params.clear()
+            app.run()
         self.assertFalse(app.exception)
-        self.assertEqual(resume.call_count, 1)
-        self.assertEqual(app.session_state.practice_run_id, run["id"])
-        self.assertEqual(app.title[0].value, "Kết quả tự luyện")
+        body = " ".join(element.proto.body for element in app.get("html"))
+        self.assertIn("Làm bài thi tự luyện", body)
+        self.assertNotIn("Kết quả tự luyện", body)
 
     def test_retired_staff_route_has_no_login_or_management_actions(self):
         with patch("shared.school.authenticate_account") as authenticate:

@@ -21,7 +21,8 @@ from database.migrate_web import migrate
 from database.migrate_school import migrate as migrate_school
 from database.migrate_learning import migrate as migrate_learning
 import learning_repository as learning
-from shared import school
+import repository
+from shared import login_guard, school
 from shared.passwords import hash_password
 from exam.engine import create_attempt, freeze_attempt
 from repository import AccountExists, Error, authenticate, attempt_result, history, load_questions, question_count, register_student, save_submission
@@ -580,6 +581,86 @@ class MySQLWorkflowTests(unittest.TestCase):
             self.assertIn(broken, logs.output[0])
             self.assertEqual(learning.get_run(students[1], healthy)["status"], "submitted")
             self.assertEqual(learning.expire_due_sessions(), 1)
+
+    def test_staff_change_and_reset_password(self):
+        admin = self.school_admin()
+        teacher, other = self.teacher(admin), self.teacher(admin)
+        with self.assertRaisesRegex(ValueError, "hiện tại không đúng"):
+            school.change_own_password(teacher, "wrong", "NewPass123")
+        with self.assertRaisesRegex(ValueError, "cần khác"):
+            school.change_own_password(teacher, "Teacher123!", "Teacher123!")
+        with self.assertRaises(ValueError):
+            school.change_own_password(teacher, "Teacher123!", "123")
+        self.assertIsNotNone(school.authenticate_account("teacher", teacher.username, "Teacher123!"))
+        school.change_own_password(teacher, "Teacher123!", "NewPass123")
+        self.assertIsNone(school.authenticate_account("teacher", teacher.username, "Teacher123!"))
+        self.assertIsNotNone(school.authenticate_account("teacher", teacher.username, "NewPass123"))
+        school.change_own_password(admin, "Admin123!", "NewAdmin123")
+        self.assertIsNotNone(school.authenticate_account("admin", admin.username, "NewAdmin123"))
+        with self.assertRaises(school.AccessDenied):
+            school.reset_teacher_password(teacher, other.account_id, "Hijack123")
+        with self.assertRaises(LookupError):
+            school.reset_teacher_password(admin, 2_147_483_647, "Reset1234")
+        school.reset_teacher_password(admin, other.account_id, "Reset1234")
+        self.assertIsNotNone(school.authenticate_account("teacher", other.username, "Reset1234"))
+        self.assertIsNone(school.authenticate_account("teacher", other.username, "Teacher123!"))
+
+    def test_student_changes_own_password(self):
+        student_id, username = self.register()
+        with self.assertRaisesRegex(ValueError, "hiện tại không đúng"):
+            repository.change_student_password(student_id, "wrong", "NewPass123")
+        with self.assertRaisesRegex(ValueError, "cần khác"):
+            repository.change_student_password(student_id, "Password123!", "Password123!")
+        self.assertIsNotNone(authenticate(username, "Password123!"))
+        repository.change_student_password(student_id, "Password123!", "NewPass123")
+        self.assertIsNone(authenticate(username, "Password123!"))
+        self.assertIsNotNone(authenticate(username, "NewPass123"))
+
+    def test_repeated_wrong_passwords_lock_only_that_account_for_a_while(self):
+        (_, username), (_, neighbour) = self.register(), self.register()
+        admin = self.school_admin()
+        accounts = [(lambda p: authenticate(username, p), "Password123!"),
+                    (lambda p: school.authenticate_account("admin", admin.username.upper(), p), "Admin123!"),
+                    (lambda p: authenticate("ghost_" + username, p), None)]
+        for attempt, right in accounts:
+            with patch("shared.login_guard.time.time", return_value=7000):
+                for _ in range(login_guard.MAX_FAILURES):
+                    self.assertIsNone(attempt("wrong"))
+                with self.assertRaisesRegex(login_guard.LoginLocked, "Thử lại sau"):
+                    attempt(right or "wrong")
+                self.assertIsNotNone(authenticate(neighbour, "Password123!"))
+            with patch("shared.login_guard.time.time", return_value=7000 + login_guard.LOCK_SECONDS + 1):
+                if right:
+                    self.assertIsNotNone(attempt(right))
+                else:
+                    self.assertIsNone(attempt("wrong"))
+
+    def test_successful_login_and_quiet_time_reset_the_failure_count(self):
+        _, username = self.register()
+        with patch("shared.login_guard.time.time", return_value=8000):
+            for _ in range(2):
+                for _ in range(login_guard.MAX_FAILURES - 1):
+                    self.assertIsNone(authenticate(username, "wrong"))
+                self.assertIsNotNone(authenticate(username, "Password123!"))
+            for _ in range(login_guard.MAX_FAILURES - 1):
+                authenticate(username, "wrong")
+        with patch("shared.login_guard.time.time", return_value=8000 + login_guard.WINDOW_SECONDS + 1):
+            self.assertIsNone(authenticate(username, "wrong"))
+            self.assertIsNotNone(authenticate(username, "Password123!"))
+
+    def test_password_reset_unlocks_the_account(self):
+        from admin_app.services import DesktopService
+        admin = self.school_admin()
+        teacher = self.teacher(admin)
+        student_id, username = self.register()
+        with patch("shared.login_guard.time.time", return_value=9000):
+            for _ in range(login_guard.MAX_FAILURES):
+                authenticate(username, "wrong")
+                school.authenticate_account("teacher", teacher.username, "wrong")
+            DesktopService(admin).save_student(student_id, username, "Học viên kiểm thử", "Reset1234")
+            school.reset_teacher_password(admin, teacher.account_id, "Reset1234")
+            self.assertIsNotNone(authenticate(username, "Reset1234"))
+            self.assertIsNotNone(school.authenticate_account("teacher", teacher.username, "Reset1234"))
 
     def test_learning_draft_and_cross_grade_scope(self):
         admin, teacher, _, subject, classroom, topic, _, _ = self.learning_fixture()

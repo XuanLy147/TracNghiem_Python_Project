@@ -10,7 +10,8 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mysql.connector import Error, IntegrityError
 from shared.db import connect
-from shared.passwords import hash_password, verify_password
+from shared import login_guard
+from shared.passwords import hash_password, replacement_hash, verify_password
 
 DIFFICULTIES = {"EASY": "Dễ", "MEDIUM": "Trung bình", "HARD": "Khó"}
 
@@ -54,18 +55,29 @@ def register_student(username, password, full_name):
 
 def authenticate(username, password):
     with transaction() as (_, cursor):
+        login_guard.check(cursor, "student", username)
         cursor.execute("SELECT student_id,username,full_name,password_hash FROM students WHERE username=%s", (username.strip(),))
         student = cursor.fetchone()
-        if student is None:
-            return None
-        valid, upgrade = verify_password(password, student["password_hash"])
+        valid, upgrade = verify_password(password, student["password_hash"]) if student else (False, False)
         if not valid:
+            login_guard.record_failure(cursor, "student", username)
             return None
+        login_guard.clear(cursor, "student", username)
         if upgrade:
             encoded = hash_password(password, minimum_length=0)
             cursor.execute("UPDATE students SET password_hash=%s WHERE student_id=%s AND password_hash=%s",
                            (encoded, student["student_id"], student["password_hash"]))
         return {key: student[key] for key in ("student_id", "username", "full_name")}
+
+
+def change_student_password(student_id, current, new):
+    with transaction() as (_, cursor):
+        cursor.execute("SELECT username,password_hash FROM students WHERE student_id=%s FOR UPDATE", (student_id,))
+        student = cursor.fetchone()
+        if student is None:
+            raise ValueError("Tài khoản không còn tồn tại.")
+        cursor.execute("UPDATE students SET password_hash=%s WHERE student_id=%s", (replacement_hash(current, new, student["password_hash"]), student_id))
+        login_guard.clear(cursor, "student", student["username"])
 
 
 def subjects():
