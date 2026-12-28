@@ -35,15 +35,14 @@ Hỗ trợ làm bài trắc nghiệm và học từ kết quả; quản lý họ
 - Ngân hàng môn/khối/chương/chủ đề, lời giải/nguồn, nháp/duyệt/phiên bản. Câu đã giao giữ snapshot khi sửa ngân hàng. Câu cũ không tự đoán khối; sao chép cần chọn chủ đề và bổ sung lời giải. Local cũng có thêm/sửa/nhập Excel ngân hàng tự luyện cũ.
 - Giao bài theo lớp từ nhiều chủ đề/mức độ cùng môn và khối: mở/đóng, gia hạn, đóng sớm, hủy khi chưa ai làm, 1–180 phút, 1–10 lượt, điểm cao nhất/mới nhất, công bố ngay/sau đóng, bật AI theo đề. Mỗi thao tác kiểm tra tài khoản/quyền hiện tại; giáo viên quản lý bài trong phạm vi còn được phân công. Có báo cáo, CSV, nhu cầu giải thích và phản ánh AI.
 - Một trường/database, một lớp/học sinh/năm học, giữ ghi danh năm cũ. Chuyển lớp giữa năm giữ điểm cũ trong báo cáo lớp cũ. Chưa có tự động lên lớp.
-- Ôn câu sai/bỏ trống, lưu/chưa hiểu/đã hiểu, luyện chủ đề tối đa5 câu từ ngân hàng đã duyệt. Tiến bộ đếm lượt trả lời gồm lặp lại, không diễn giải thành chứng nhận thành thạo.
+- Ôn bằng flashcard, câu sai/bỏ trống, lưu/chưa hiểu/đã hiểu, luyện chủ đề tối đa5 câu từ ngân hàng đã duyệt. Tiến bộ đếm lượt trả lời gồm lặp lại, không diễn giải thành chứng nhận thành thạo.
 - Người dùng chọn OpenAI. Bộ kết nối có cache riêng, hạn mức ngày/yêu cầu/token, lỗi/phục hồi lượt treo và phản ánh. Kiểm tra đang làm không mở AI; luyện chủ đề chỉ gợi ý; giải thích sau nộp còn chịu thời điểm công bố. Chưa có API key/model thật hoặc kiểm chứng chất lượng lời giải; chưa chọn môn thí điểm.
 - Web quản trị `/Nha_Truong` cũ chỉ còn thông báo sử dụng desktop và quay về học viên. Không có đăng nhập hoặc form quản trị trên web.
 
 ## Evidence on Hand
 
 - Mã nguồn và README hiện tại; ROADMAP phân biệt phần đã viết và việc còn lại.
-- Kiểm thử cô lập trên MariaDB, native Windows screenshots và biên bản ở `.impeccable/review/desktop/verification.md`. Dữ liệu minh họa và database kiểm thử không phải dữ liệu trường thật.
-- Các review/ảnh web quản trị ở `.impeccable/review/school/` là lịch sử trước yêu cầu chuyển sang local, không phải chứng cứ kiến trúc cuối cùng. Các gate lịch sử web giữ nguyên provenance, không suy ra đã duyệt comp mới.
+- Kiểm thử cô lập trên MariaDB. Dữ liệu minh họa và database kiểm thử không phải dữ liệu trường thật.
 - `Lộ trình code.txt` và tài liệu chức năng ban đầu là tài liệu MVP. Yêu cầu hiển thị toàn bộ câu hỏi đã được thay bằng từng câu theo xác nhận người dùng.
 
 ## Product Principles

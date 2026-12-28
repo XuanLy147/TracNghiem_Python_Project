@@ -421,6 +421,14 @@ def _live_questions(cursor, subject_id, now):
     return {q["question_id"] for q in questions}, {legacy.normalized(q["text"]) for q in questions}
 
 
+def flashcards(subject_id, difficulty, count):
+    """Up to count practice questions with answers; never one from an assignment that is still open."""
+    with legacy.transaction() as (_, cursor):
+        _, live = _live_questions(cursor, subject_id, time.time())
+    available = practice_question_count(subject_id, difficulty)
+    return legacy.load_questions(subject_id, difficulty, min(count, available), exclude_texts=live) if available else []
+
+
 def practice_question_count(subject_id, difficulty):
     with legacy.transaction() as (_, cursor):
         _, live = _live_questions(cursor, subject_id, time.time())

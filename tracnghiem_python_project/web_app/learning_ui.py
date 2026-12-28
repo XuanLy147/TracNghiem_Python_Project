@@ -401,6 +401,7 @@ def render_study(student):
                 render_run(student, run_id)
                 return
             heading("Ôn tập của bạn", "Xem lại câu sai, lưu điều cần nhớ và luyện thêm theo chủ đề.")
+            st.page_link("pages/On_Tap_Flashcard.py", label="Ôn bằng flashcard", icon=":material/style:")
             mode = st.radio("Nội dung ôn tập", ["Cần ôn", "Đã lưu", "Chưa hiểu", "Tiến bộ"], horizontal=True)
             if mode == "Tiến bộ":
                 progress = learning.topic_progress(student["student_id"])

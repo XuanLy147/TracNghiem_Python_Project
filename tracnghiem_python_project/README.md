@@ -25,7 +25,7 @@ $env:DB_PASSWORD = ''
 
 Đặt cùng cấu hình database cho cả tiến trình desktop và web. MySQL phải đang chạy; local không có nghĩa là dùng được khi database tắt. `.env.example` là mẫu, ứng dụng không tự nạp `.env`. Khi dùng ở các máy khác nhau, cấu hình địa chỉ MySQL phù hợp; web phục vụ học viên vẫn cần máy chủ chạy riêng.
 
-- Database mới: nhập `database/tracnghiem_python2.sql` một lần rồi chạy migration bên dưới.
+- Database mới: nhập **một trong hai** file rồi chạy migration bên dưới: `database/tracnghiem_python2.sql` (120 câu, 2 môn) hoặc `database/data_1000_questions_test.sql` (999 câu, 9 môn).
 - Database đã có: sao lưu rồi chỉ chạy migration, không nhập lại seed.
 - **Bắt buộc chạy migration sau mỗi lần cập nhật code**; thiếu bảng mới thì cả web và desktop đều không đăng nhập được.
 - Quản trị mẫu là `admin` / `123456`; ứng dụng bắt đổi mật khẩu ngay lần đăng nhập đầu.
@@ -76,7 +76,7 @@ Mở [web học viên](http://localhost:8501). Launcher chạy Streamlit và wor
 
 Đăng ký/đăng nhập học viên, tự luyện, Bài được giao, Ôn tập và lịch sử giữ nguyên. Bài mới lưu câu trả lời/vị trí/deadline trong MySQL; tải lại trang vẫn giữ đăng nhập (tối đa 4 giờ, đăng xuất hoặc đổi mật khẩu thì hết hiệu lực) và tiếp tục bài đã lưu. Bài tự luyện khôi phục giữ đúng trang kết quả sau khi nộp. Worker xử lý hết giờ độc lập trình duyệt; đáp án muộn bị từ chối. Bài cũ trong session trước migration có đường hoàn thành cũ.
 
-Bài theo lớp tuân thủ lớp/lịch/lượt thi; trước giờ công bố không lộ điểm/đáp án/lời giải. Câu và thứ tự lựa chọn giữ snapshot độc lập với sửa ngân hàng. Trang chủ báo bài được giao và bài đang làm dở; phần thống kê và Lịch sử chỉ tính tự luyện, bài theo lớp có kết quả riêng ở Bài được giao. Câu của bài đang mở không xuất hiện trong tự luyện. Ôn tập có câu sai/bỏ trống, đánh dấu chưa hiểu/đã hiểu, luyện chủ đề từ câu đã duyệt và thống kê lượt trả lời (gồm luyện lại, không phải mức độ thành thạo).
+Bài theo lớp tuân thủ lớp/lịch/lượt thi; trước giờ công bố không lộ điểm/đáp án/lời giải. Câu và thứ tự lựa chọn giữ snapshot độc lập với sửa ngân hàng. Trang chủ báo bài được giao và bài đang làm dở; phần thống kê và Lịch sử chỉ tính tự luyện, bài theo lớp có kết quả riêng ở Bài được giao. Câu của bài đang mở không xuất hiện trong tự luyện. Ôn tập có flashcard lật thẻ, câu sai/bỏ trống, đánh dấu chưa hiểu/đã hiểu, luyện chủ đề từ câu đã duyệt và thống kê lượt trả lời (gồm luyện lại, không phải mức độ thành thạo).
 
 ## OpenAI
 
@@ -102,4 +102,4 @@ python -B -X utf8 -m unittest discover -s tests -v
 
 MySQL tests tạo/xóa đúng database `tracnghiem_test_<token>` riêng; cần tài khoản kiểm thử có quyền tạo/xóa database. Bộ kiểm thử gồm xác thực/phân quyền, local giao bài → web nộp → local báo cáo, CRUD bảo toàn lịch sử, Excel rollback, snapshot/công bố/deadline, AI giả lập và hồi quy web. Tk tests chạy subprocess riêng để giữ Tcl trên đúng luồng, không dùng chung interpreter với Streamlit.
 
-Kiểm chứng hiện tại và ảnh native Windows nằm trong `../.impeccable/review/desktop/verification.md`. Chưa có triển khai production hoặc migration dữ liệu ứng dụng thật. Cấu hình vận hành, sao lưu/khôi phục, HTTPS và kiểm tra tải theo quy mô trường là phần triển khai sau.
+Chưa có triển khai production hoặc migration dữ liệu ứng dụng thật. Cấu hình vận hành, sao lưu/khôi phục, HTTPS và kiểm tra tải theo quy mô trường là phần triển khai sau.

@@ -167,8 +167,10 @@ def save_submission_in_transaction(cursor, result, student_id, allow_missing=Fal
 
 
 def history(student_id):
+    """Scores out of ten; the first version of the web stored percentages."""
     with transaction() as (_, cursor):
-        cursor.execute("""SELECT q.attempt_id,s.subject_name,q.difficulty_level,q.total_questions,q.correct_answers,q.score,q.completed_at
+        cursor.execute("""SELECT q.attempt_id,s.subject_name,q.difficulty_level,q.total_questions,q.correct_answers,
+            IF(q.score>10.1*q.correct_answers/q.total_questions,q.score/10,q.score) AS score,q.completed_at
             FROM quiz_attempts q JOIN subjects s ON s.subject_id=q.subject_id
             WHERE q.student_id=%s AND q.completed_at IS NOT NULL ORDER BY q.completed_at DESC,q.attempt_id DESC""", (student_id,))
         return cursor.fetchall()

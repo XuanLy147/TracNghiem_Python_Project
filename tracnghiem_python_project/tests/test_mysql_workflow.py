@@ -391,6 +391,8 @@ class MySQLWorkflowTests(unittest.TestCase):
             learning.assignment_report(teacher, assignment)
 
     def test_learning_late_answer_worker_idempotency_and_practice_history(self):
+        with patch("learning_repository.time.time", return_value=1121):
+            learning.expire_due_sessions()  # Runs left over from other tests.
         _, _, student_id, subject, _, _, _, assignment = self.learning_fixture(release="immediate")
         with patch("learning_repository.time.time", return_value=1000):
             run = learning.start_assignment(student_id, assignment)
@@ -988,6 +990,28 @@ class MySQLWorkflowTests(unittest.TestCase):
             result = subprocess.run([sys.executable, "-B", *command], cwd=root, env=environment, capture_output=True, encoding="utf-8")
             self.assertEqual(result.returncode, 0, (command, result.stderr[-300:]))
             self.assertRegex(result.stdout, "[ạảấầậắếềệốồộớờứừựđĐ]")
+
+    def test_flashcards_never_show_a_question_of_an_open_assignment(self):
+        _, teacher, _, subject, classroom, topic, _, _ = self.learning_fixture()
+        copied = learning.create_question(teacher, topic, "câu  HỎI 1", ["1", "2", "3", "4"], 0, "EASY", "Lời giải")
+        learning.approve_question(teacher, copied, 1)
+        with patch("learning_repository.time.time", return_value=1000):
+            learning.publish_assignment(teacher, "Đang mở", [classroom], [copied], 900, 5000, 120)
+            cards = learning.flashcards(subject, "EASY", 20)
+        self.assertEqual({c["text"] for c in cards}, {"Câu hỏi 0", "Câu hỏi 2"})
+        self.assertEqual({c["options"][c["correct"]] for c in cards}, {"Hai"})
+        with patch("learning_repository.time.time", return_value=5001):
+            self.assertEqual(len(learning.flashcards(subject, "EASY", 20)), 3)
+            self.assertEqual(len(learning.flashcards(subject, "EASY", 2)), 2)
+            self.assertEqual(learning.flashcards(subject, "HARD", 20), [])
+
+    def test_old_scores_out_of_one_hundred_are_shown_out_of_ten(self):
+        student_id, _ = self.register()
+        subject = self.bank()
+        for total, correct, score in ((20, 17, 85), (20, 1, 5), (10, 10, 10), (4, 1, 25)):
+            self.execute("INSERT INTO quiz_attempts(student_id,subject_id,difficulty_level,total_questions,correct_answers,score,completed_at) "
+                         f"VALUES({student_id},{subject},'EASY',{total},{correct},{score},NOW())")
+        self.assertEqual([float(r["score"]) for r in reversed(history(student_id))], [8.5, 0.5, 10, 2.5])
 
     def test_learning_draft_and_cross_grade_scope(self):
         admin, teacher, _, subject, classroom, topic, _, _ = self.learning_fixture()
