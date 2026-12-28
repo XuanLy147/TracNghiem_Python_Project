@@ -500,8 +500,25 @@ class DesktopApp:
                     self.run(lambda: self.service.delete_student(row['student_id']), lambda _: self.students())
             self.button(actions, 'Thêm học sinh', edit, True)
             self.button(actions, 'Sửa', lambda: edit(table.selected()))
+            self.button(actions, 'Lịch sử tự luyện', lambda: self.practice_history(table.selected(), term))
             self.button(actions, 'Xóa', delete)
         self.run(lambda: self.service.students(term), render)
+
+    def practice_history(self, student, term=''):
+        def render(rows):
+            self.header('Lịch sử tự luyện · ' + student['full_name'], 'Các bài tự luyện đã nộp, mới nhất trước. Điểm bài giao theo lớp xem tại Bài đã giao.')
+            tools = self.tools()
+            self.button(tools, 'Danh sách học sinh', lambda: self.students(term))
+            self.button(tools, 'Tải lại', lambda: self.practice_history(student, term))
+            if not rows:
+                ttk.Label(self.content, text='Học sinh chưa nộp bài tự luyện nào.').pack(anchor='w', pady=20)
+                return
+            def show():
+                row = table.selected()
+                self.run(lambda: self.service.practice_result(student['student_id'], row['attempt_id']), lambda result: text_window(self.root, 'Bài làm — ' + student['full_name'], result_text(result)))
+            self.button(tools, 'Xem bài làm', show, True)
+            table = self.table([('subject_name','Môn học',220),('level','Mức độ',115),('right','Số câu đúng',130),('points','Điểm',80),('date','Nộp lúc',170)], rows)
+        self.run(lambda: self.service.practice_history(student['student_id']), render)
 
     def bank(self):
         self.header('Ngân hàng câu hỏi', 'Soạn và duyệt theo môn, khối, chương và chủ đề; bài đã giao giữ bản lưu cũ.')
@@ -513,6 +530,12 @@ class DesktopApp:
             def subject_form():
                 form = self.form('Thêm môn học', lambda v, f: self.save(lambda: school.create_subject(self.actor, v['name']), f, self.bank))
                 form.field('name','Tên môn học')
+            def rename():
+                if not scope:
+                    raise ValueError('Chưa có môn học để sửa.')
+                form = self.form('Sửa tên môn học', lambda v, f: self.save(lambda: school.rename_subject(self.actor, v['subject'], v['name']), f, self.bank), note='Câu hỏi, bài giao và điểm của môn được giữ nguyên.')
+                form.field('subject', 'Môn học', options=[(s['subject_id'], s['subject_name']) for s, _ in scope])
+                form.field('name', 'Tên mới')
             def remove():
                 if not scope:
                     raise ValueError('Chưa có môn học để xóa.')
@@ -523,6 +546,7 @@ class DesktopApp:
                 form = self.form('Xóa môn học', submit, 'Xóa môn', 'Chỉ xóa được môn chưa có câu hỏi, chủ đề, phân công, bài giao và kết quả.')
                 form.field('subject', 'Môn học', options=list(names.items()))
             self.button(tools, 'Thêm môn', subject_form)
+            self.button(tools, 'Sửa tên môn', rename)
             self.button(tools, 'Xóa môn', remove)
             self.button(tools, 'Câu hỏi tự luyện / Excel', self.legacy_bank)
         self.button(tools, 'Tải lại', self.bank)

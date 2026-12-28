@@ -212,6 +212,44 @@ with patch.object(DesktopService,'class_data',return_value=([],[])), patch('shar
 app.close()
 ''')
 
+    def test_admin_opens_student_history_and_renames_a_subject(self):
+        self.run_tk('''import time, tkinter as tk
+from tkinter import ttk
+from unittest.mock import patch
+from admin_app.ui.desktop import DesktopApp
+from admin_app.ui.widgets import DataTable, Form
+from admin_app.services import DesktopService
+from shared import school
+root=tk.Tk(); root.withdraw()
+admin=school.Account(school.Role.ADMIN,1,'admin','admin')
+def every(w):
+    for c in w.winfo_children(): yield c; yield from every(c)
+def settle():
+    while app.pending: app.poll(); time.sleep(.01)
+def pick():
+    tree=next(w for w in every(root) if isinstance(w,DataTable)).tree; tree.selection_set(tree.get_children()[0])
+def press(text):
+    next(w for w in every(root) if isinstance(w,ttk.Button) and str(w.cget('text'))==text).invoke(); settle()
+row=dict(attempt_id=9,subject_name='Toán',level='Dễ',right='1/3',points='3,33',date='01/06/2026 08:00')
+scope=[(dict(subject_id=4,subject_name='Toán'),[6]),(dict(subject_id=5,subject_name='Lý'),[6])]
+with patch.object(DesktopService,'class_data',return_value=([],[])), patch.object(DesktopService,'students',return_value=[dict(student_id=7,username='an',full_name='An')]), \\
+     patch.object(DesktopService,'practice_history',return_value=[row]) as history, patch.object(DesktopService,'practice_result',return_value={}) as result, \\
+     patch('admin_app.ui.desktop.result_text',return_value='BAI LAM'), patch('admin_app.ui.desktop.text_window') as window, \\
+     patch.object(DesktopService,'scope',return_value=scope), patch('shared.school.rename_subject') as rename:
+    app=DesktopApp(root); app.signed_in(admin,'x'); settle()
+    app.students(); settle(); pick(); press('Lịch sử tự luyện')
+    history.assert_called_once_with(7)
+    pick(); press('Xem bài làm')
+    result.assert_called_once_with(7,9)
+    assert window.call_args.args[2]=='BAI LAM'
+    app.bank(); settle(); press('Sửa tên môn')
+    form=next(w for w in root.winfo_children() if isinstance(w,Form)); form.withdraw()
+    form.fields['subject'][0].current(1); form.fields['name'][0].insert(0,'Vật lý')
+    form.save(); settle()
+    rename.assert_called_once_with(admin,5,'Vật lý')
+app.close()
+''')
+
     def test_scrollable_question_form_preserves_values_and_fixed_actions(self):
         script = '''import tkinter as tk
 from admin_app.ui.widgets import Form

@@ -435,6 +435,16 @@ def unassign_teacher(actor, class_id, subject_id, teacher_id):
 
 
 def create_subject(actor, name):
+    return _save_subject(actor, None, name)
+
+
+def rename_subject(actor, subject_id, name):
+    """Questions, assignments and results follow the ID; submitted papers keep the name they were taken under."""
+    _id(subject_id)
+    _save_subject(actor, subject_id, name)
+
+
+def _save_subject(actor, subject_id, name):
     _roles(actor, Role.ADMIN)
     name = name.strip()
     if not 1 <= len(name) <= 100:
@@ -442,8 +452,13 @@ def create_subject(actor, name):
     try:
         with transaction() as cursor:
             _live(cursor, actor, Role.ADMIN)
-            cursor.execute("INSERT INTO subjects(subject_name) VALUES(%s)", (name,))
-            return cursor.lastrowid
+            if subject_id is None:
+                cursor.execute("INSERT INTO subjects(subject_name) VALUES(%s)", (name,))
+                return cursor.lastrowid
+            cursor.execute("SELECT subject_id FROM subjects WHERE subject_id=%s FOR UPDATE", (subject_id,))
+            if cursor.fetchone() is None:
+                raise LookupError("Không tìm thấy môn học.")
+            cursor.execute("UPDATE subjects SET subject_name=%s WHERE subject_id=%s", (name, subject_id))
     except IntegrityError as exc:
         if exc.errno == 1062:
             raise SchoolConflict("Môn học đã tồn tại.") from exc

@@ -5,7 +5,7 @@ Cập nhật: 2026-12-28. **Đọc file này trước**, rồi mở [KE_HOACH_SU
 ## Đang ở đâu
 
 - **Đã xong cả 23 Task (0–22)**, sửa đủ 26 lỗi, trên nhánh `sua-loi-2026-12`. Đã tạo PR vào `main`, chưa gộp.
-- 135 test đạt (kể cả test MySQL và chạy với bcrypt thật). Luồng trên database trống đạt: seed → migration hai lần → đổi mật khẩu admin → tạo lớp → giao bài → làm, nộp → báo cáo → chuyển lớp.
+- 138 test đạt (kể cả test MySQL và chạy với bcrypt thật). Luồng trên database trống đạt: seed → migration hai lần → đổi mật khẩu admin → tạo lớp → giao bài → làm, nộp → báo cáo → chuyển lớp.
 - Chưa có người thứ hai review; phần review cuối do chính người sửa làm.
 
 ## Đã gộp `main` của nhóm
@@ -13,7 +13,7 @@ Cập nhật: 2026-12-28. **Đọc file này trước**, rồi mở [KE_HOACH_SU
 Nhánh đã gộp 23 commit trên `main` (đến `abf12ea`). Người dùng chọn **lấy bản trên nhánh này ở mọi chỗ hai bên cùng sửa**.
 
 - Giữ của nhóm: ôn tập flashcard (viết lại theo giao diện mới, không lấy câu của bài đang mở), bộ câu hỏi `data_1000_questions_test.sql`, ảnh trong `img/` (hiện chưa dùng), sửa điểm cũ thang 100 về thang 10.
-- Không giữ: trang chủ, đăng ký, làm bài, lịch sử kiểu cũ (gồm hình nền, footer, ghim câu khi thi) và desktop kiểu cũ (gồm sửa tên môn, xem lịch sử tự luyện của từng học sinh). Vẫn lấy lại được từ lịch sử git.
+- Không giữ: trang chủ, đăng ký, làm bài, lịch sử kiểu cũ (gồm hình nền, footer, ghim câu khi thi) và desktop kiểu cũ. Hai chức năng của desktop cũ là sửa tên môn và xem lịch sử tự luyện của học sinh đã được làm lại trong bản mới. Vẫn lấy lại được từ lịch sử git.
 
 ## Việc người dùng cần làm
 
@@ -83,7 +83,7 @@ Tài khoản `root`, không mật khẩu. Test tự tạo và xóa database `tra
 DB_PORT=3399 RUN_MYSQL_TESTS=1 python -B -X utf8 -m unittest discover -s tests
 ```
 
-Mốc hiện tại: 135 test đều đạt (trước khi sửa là 70). Làm xong thì tắt MariaDB do mình bật, và chỉ tắt đúng tiến trình đó.
+Mốc hiện tại: 138 test đều đạt (trước khi sửa là 70). Làm xong thì tắt MariaDB do mình bật, và chỉ tắt đúng tiến trình đó.
 
 ## Điều cần biết
 
@@ -111,3 +111,4 @@ AI với model thật, nhiều người thi cùng lúc, hộp thoại chọn fil
 - 2026-12-28: kiểm thử xong, viết kế hoạch và bản bàn giao.
 - 2026-12-28: làm xong Task 0–22. Lỗi 26 đã tái hiện rồi sửa. Đã xem web ở 375–1536px và các màn chính của desktop ở 1040x680.
 - 2026-12-28: gộp `main` của nhóm, viết lại flashcard, dọn rác AI.
+- 2026-12-28: thêm sửa tên môn và xem lịch sử tự luyện của học sinh trên desktop.

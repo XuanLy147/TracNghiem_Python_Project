@@ -155,6 +155,26 @@ class DesktopService:
             cursor.execute('SELECT student_id,username,full_name FROM students WHERE LOCATE(%s,username)>0 OR LOCATE(%s,full_name)>0 ORDER BY full_name,student_id LIMIT 500', (term.strip()[:100], term.strip()[:100]))
             return cursor.fetchall()
 
+    def _require_admin(self):
+        with school.transaction() as cursor:
+            school._live(cursor, self.actor, school.Role.ADMIN)
+
+    def practice_history(self, student_id):
+        """Finished practice exams, newest first; class work is in each assignment's report."""
+        self._require_admin()
+        return [dict(row, level=repository.DIFFICULTIES.get(row['difficulty_level'], row['difficulty_level']),
+                     right=f"{row['correct_answers']}/{row['total_questions']}", points=f"{float(row['score']):.4g}".replace('.', ','), date=row['completed_at'].strftime('%d/%m/%Y %H:%M'))
+                for row in repository.history(student_id)]
+
+    def practice_result(self, student_id, attempt_id):
+        self._require_admin()
+        result = repository.attempt_result(student_id, attempt_id)
+        if result is None:
+            raise LookupError('Bài làm không còn tồn tại. Tải lại danh sách.')
+        if result.get('legacy'):
+            raise ValueError('Bài cũ chỉ lưu điểm, không lưu từng câu trả lời.')
+        return result
+
     def save_student(self, student_id, username, full_name, password):
         school._roles(self.actor, school.Role.ADMIN)
         username, full_name = username.strip(), full_name.strip()

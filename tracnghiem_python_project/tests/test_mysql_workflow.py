@@ -1013,6 +1013,46 @@ class MySQLWorkflowTests(unittest.TestCase):
                          f"VALUES({student_id},{subject},'EASY',{total},{correct},{score},NOW())")
         self.assertEqual([float(r["score"]) for r in reversed(history(student_id))], [8.5, 0.5, 10, 2.5])
 
+    def test_admin_renames_a_subject_without_touching_its_questions(self):
+        admin = self.school_admin()
+        subject, other = self.bank(), self.bank()
+        name = "Tên mới " + uuid4().hex[:8]
+        school.rename_subject(admin, subject, f"  {name} ")
+        school.rename_subject(admin, subject, name)
+        names = {s["subject_id"]: s["subject_name"] for s in repository.subjects()}
+        self.assertEqual(names[subject], name)
+        self.assertEqual(question_count(subject, "EASY"), 3)
+        with self.assertRaisesRegex(school.SchoolConflict, "đã tồn tại"):
+            school.rename_subject(admin, other, name)
+        for bad in ("  ", "x" * 101):
+            with self.assertRaisesRegex(ValueError, "1 đến 100"):
+                school.rename_subject(admin, subject, bad)
+        with self.assertRaisesRegex(LookupError, "môn học"):
+            school.rename_subject(admin, 2_000_000_000, "Không có môn này")
+        with self.assertRaises(school.AccessDenied):
+            school.rename_subject(self.teacher(admin), subject, "Giáo viên đổi")
+
+    def test_admin_reads_the_practice_history_of_one_student(self):
+        from admin_app.services import DesktopService
+        from shared.reports import result_text
+        admin = self.school_admin()
+        desktop, (student_id, _), (other, _), subject = DesktopService(admin), self.register(), self.register(), self.bank()
+        saved = save_submission(self.submission(student_id, subject), student_id)
+        self.execute("INSERT INTO quiz_attempts(student_id,subject_id,difficulty_level,total_questions,correct_answers,score,completed_at) VALUES(%s,%s,'HARD',20,17,85,'2026-06-01 08:00:00')", (student_id, subject))
+        rows = desktop.practice_history(student_id)
+        self.assertEqual([(r["level"], r["right"], r["points"]) for r in rows], [("Khó", "17/20", "8,5"), ("Dễ", "1/3", "3,33")])
+        self.assertEqual(rows[0]["date"], "01/06/2026 08:00")
+        self.assertIn("Câu 1.", result_text(desktop.practice_result(student_id, saved["attempt_id"])))
+        with self.assertRaisesRegex(ValueError, "Bài cũ"):
+            desktop.practice_result(student_id, rows[0]["attempt_id"])
+        with self.assertRaises(LookupError):
+            desktop.practice_result(other, saved["attempt_id"])
+        self.assertEqual(desktop.practice_history(other), [])
+        teacher = DesktopService(self.teacher(admin))
+        for call in (lambda: teacher.practice_history(student_id), lambda: teacher.practice_result(student_id, saved["attempt_id"])):
+            with self.assertRaises(school.AccessDenied):
+                call()
+
     def test_learning_draft_and_cross_grade_scope(self):
         admin, teacher, _, subject, classroom, topic, _, _ = self.learning_fixture()
         draft = learning.create_question(teacher, topic, "Chưa duyệt", ["A", "B", "C", "D"], 0, "EASY", "Lời giải")

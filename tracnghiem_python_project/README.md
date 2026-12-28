@@ -48,11 +48,11 @@ Chọn vai trò Quản trị hoặc Giáo viên. Quản trị dùng tài khoản
 
 App local có:
 
-- Học sinh: tìm/thêm/sửa tài khoản, giữ mật khẩu nếu để trống khi sửa; chỉ xóa tài khoản chưa có ghi danh/bài làm để bảo toàn lịch sử. Đặt mật khẩu mới cũng mở khóa đăng nhập và kết thúc mọi phiên web của học sinh đó.
+- Học sinh: tìm/thêm/sửa tài khoản, xem lịch sử tự luyện và từng bài làm của mỗi học sinh, giữ mật khẩu nếu để trống khi sửa; chỉ xóa tài khoản chưa có ghi danh/bài làm để bảo toàn lịch sử. Đặt mật khẩu mới cũng mở khóa đăng nhập và kết thúc mọi phiên web của học sinh đó.
 - Tài khoản: mọi người tự đổi mật khẩu; quản trị đặt lại mật khẩu giáo viên. Sai mật khẩu nhiều lần thì tài khoản tạm khóa vài phút.
 - Năm học, lớp 6–12, danh sách lớp, xếp học sinh và phân công lớp/môn; tạo/khóa/mở khóa giáo viên. Chuyển lớp trong cùng năm học giữ điểm cũ trong báo cáo của lớp cũ; chỉ gỡ khỏi lớp được khi chưa có bài làm. Lớp, môn, chủ đề chỉ xóa được khi chưa dùng.
 - Excel học sinh: mẫu `username`, `full_name`, `password`, xem trước từng dòng, ẩn mật khẩu, kiểm tra lại và ghi nguyên giao dịch. Tài khoản hiện có giữ mật khẩu; tên phải khớp. Tối đa100 dòng, file5MB, không dùng công thức.
-- Ngân hàng môn/khối/chương/chủ đề: soạn/sửa/duyệt và phiên bản; chỉ câu đã duyệt được giao. Sao chép câu cũ phải chọn rõ chủ đề và bổ sung lời giải, không tự đoán khối.
+- Ngân hàng môn/khối/chương/chủ đề: thêm/sửa tên/xóa môn; soạn/sửa/duyệt và phiên bản; chỉ câu đã duyệt được giao. Sao chép câu cũ phải chọn rõ chủ đề và bổ sung lời giải, không tự đoán khối.
 - Ngân hàng tự luyện cũ: thêm/sửa và nhập Excel qua **Ngân hàng câu hỏi → Câu hỏi tự luyện / Excel**. Mẫu cũ gồm `subject_id`, `difficulty_level`, `question_content`, `option_a` đến `option_d`, `correct_option`. Tối đa100 câu/lần, ghi toàn bộ hoặc rollback; nhập vào ngân hàng cũ, chưa tự phân loại chương/khối.
 - Giao bài: lớp cùng năm/khối, câu đã duyệt từ một hoặc nhiều chủ đề và mức độ của cùng môn/khối, lịch mở/đóng theo giờ Việt Nam, 1–180 phút, 1–10 lượt, điểm cao nhất/mới nhất, công bố ngay/sau đóng đề, quyền AI. Công bố ngay vẫn chờ học sinh dùng hết lượt mới mở đáp án. Có thể gia hạn, đóng sớm (nộp luôn bài đang làm) và hủy bài chưa ai làm.
 - Báo cáo: chưa làm/đang làm/đã nộp, xem snapshot bài đã nộp, xuất CSV, học sinh chưa hiểu, phản ánh AI và usage theo ngày UTC.
