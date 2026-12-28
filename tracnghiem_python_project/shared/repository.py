@@ -114,8 +114,12 @@ def save_submission(result, student_id):
         return save_submission_in_transaction(cursor, result, student_id)
 
 
-def save_submission_in_transaction(cursor, result, student_id):
-    """Also used when a durable practice session and its result commit together."""
+def save_submission_in_transaction(cursor, result, student_id, allow_missing=False):
+    """Also used when a durable practice session and its result commit together.
+
+    allow_missing keeps a finished exam submittable after an admin removed part of
+    its subject: the snapshot has everything, only links to deleted rows are skipped.
+    """
     if result.get("student_id") != student_id or result.get("demo", True):
         raise ValueError("Bài làm không thuộc tài khoản đang đăng nhập.")
     cursor.execute("SELECT student_id FROM students WHERE student_id=%s FOR UPDATE", (student_id,))
@@ -127,6 +131,15 @@ def save_submission_in_transaction(cursor, result, student_id):
         if existing["student_id"] != student_id:
             raise ValueError("Mã bài làm không hợp lệ.")
         return {**json.loads(existing["result_snapshot"]), "attempt_id": existing["attempt_id"]}
+    details = result["details"]
+    if allow_missing:
+        cursor.execute("SELECT subject_id FROM subjects WHERE subject_id=%s LOCK IN SHARE MODE", (result["subject_id"],))
+        if cursor.fetchone() is None:
+            return result
+        cursor.execute("SELECT question_id FROM questions WHERE question_id IN (" + ",".join(["%s"] * len(details)) + ") LOCK IN SHARE MODE",
+                       tuple(detail["question_id"] for detail in details))
+        existing_ids = {row["question_id"] for row in cursor.fetchall()}
+        details = [detail for detail in details if detail["question_id"] in existing_ids]
     cursor.execute("""INSERT INTO quiz_attempts
         (student_id,subject_id,difficulty_level,total_questions,correct_answers,score,started_at,completed_at,request_token,result_snapshot)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
@@ -136,7 +149,7 @@ def save_submission_in_transaction(cursor, result, student_id):
     attempt_id = cursor.lastrowid
     cursor.executemany("INSERT INTO attempt_details (attempt_id,question_id,student_choice,is_correct) VALUES (%s,%s,%s,%s)",
         [(attempt_id, detail["question_id"], detail["option_keys"][detail["choice"]] if detail["choice"] is not None else "UNANSWERED", detail["is_correct"])
-         for detail in result["details"]])
+         for detail in details])
     return {**result, "attempt_id": attempt_id}
 
 

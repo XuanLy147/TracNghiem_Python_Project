@@ -2,11 +2,13 @@
 from collections import Counter
 from copy import deepcopy
 import json
+import logging
 import math
 import random
 import re
 import time
 
+from mysql.connector import DataError, IntegrityError
 from shared.exam_engine import create_attempt, freeze_attempt
 from shared import repository as legacy
 from shared import school
@@ -14,6 +16,7 @@ from shared import school
 Error = legacy.Error
 AccessDenied = school.AccessDenied
 Role = school.Role
+logger = logging.getLogger(__name__)
 
 
 def schema_ready():
@@ -243,7 +246,7 @@ def _finish(cursor, row, now):
     attempt = json.loads(row["payload"])
     result = freeze_attempt(attempt, "timeout" if now >= attempt["deadline"] else "manual", now=now)
     if row["assignment_id"] is None and not attempt.get("curated_practice"):
-        result = legacy.save_submission_in_transaction(cursor, result, row["student_id"])
+        result = legacy.save_submission_in_transaction(cursor, result, row["student_id"], allow_missing=True)
     else:
         result["assignment_id"] = row["assignment_id"]
         result["assignment_title"] = attempt["assignment_title"]
@@ -522,14 +525,21 @@ def expire_due_sessions(limit=100):
         due = cursor.fetchall()
     processed = 0
     for item in due:
-        with legacy.transaction() as (_, cursor):
-            _student(cursor, item["student_id"])
-            cursor.execute("SELECT * FROM exam_sessions WHERE run_id=%s AND student_id=%s FOR UPDATE", (item["run_id"], item["student_id"]))
-            row = cursor.fetchone()
-            now = time.time()
-            if row and row["status"] == "active" and row["deadline"] <= now:
-                _finish(cursor, row, now)
-                processed += 1
+        finished = False
+        try:
+            with legacy.transaction() as (_, cursor):
+                _student(cursor, item["student_id"])
+                cursor.execute("SELECT * FROM exam_sessions WHERE run_id=%s AND student_id=%s FOR UPDATE", (item["run_id"], item["student_id"]))
+                row = cursor.fetchone()
+                now = time.time()
+                if row and row["status"] == "active" and row["deadline"] <= now:
+                    _finish(cursor, row, now)
+                    finished = True
+        except (IntegrityError, DataError, ValueError, KeyError, TypeError, AccessDenied) as exc:
+            # One unreadable run must not hold back everyone else's; lost connections still propagate.
+            logger.error("Chưa tự nộp được bài %s (%s).", item["run_id"], type(exc).__name__)
+            continue
+        processed += finished
     return processed
 
 

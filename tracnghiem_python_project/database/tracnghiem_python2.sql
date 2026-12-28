@@ -100,7 +100,7 @@ INSERT INTO questions (subject_id, difficulty_level, question_content, option_a,
 (1, 'EASY', 'Căn bậc hai của 25 là?', '4', '5', '6', '25', 'B'),
 (1, 'EASY', 'Số 0 có phải là số tự nhiên không?', 'Có', 'Không', 'Chỉ khi tính tổng', 'Tùy trường hợp', 'A'),
 (1, 'EASY', 'Kết quả của 100 - (20 + 30) là?', '110', '50', '60', '40', 'B'),
-(1, 'EASY', 'Số chục của số 345 là?', '3', '4', '5', '34', 'B'),
+(1, 'EASY', 'Chữ số hàng chục của số 345 là?', '3', '4', '5', '34', 'B'),
 (1, 'EASY', 'Phân số rút gọn của 10/20 là?', '1/2', '2/4', '5/10', '1/3', 'A'),
 (1, 'EASY', '1 giờ rưỡi bằng bao nhiêu phút?', '60', '80', '90', '120', 'C'),
 (1, 'EASY', 'Gấp 3 lần số 12 ta được số nào?', '36', '24', '15', '48', 'A'),
@@ -152,7 +152,7 @@ INSERT INTO questions (subject_id, difficulty_level, question_content, option_a,
 (1, 'HARD', 'Mô-đun của số phức z = 3 + 4i bằng?', '5', '7', '25', '1', 'A'),
 (1, 'HARD', 'Nghiệm của phương trình 2^x = 8 là?', 'x = 2', 'x = 3', 'x = 4', 'x = 8', 'B'),
 (1, 'HARD', 'Diện tích mặt cầu có bán kính R=2 là?', '8*pi', '16*pi', '32*pi/3', '4*pi', 'B'),
-(1, 'HARD', 'Cho tam giác ABC có a=5, b=6, c=7. Tính cosA?', '1/5', '5/7', '2/3', '1/2', 'C'),
+(1, 'HARD', 'Cho tam giác ABC có a=5, b=6, c=7. Tính cosA?', '1/5', '5/7', '2/3', '1/2', 'B'),
 
 -- ==========================================
 -- MÔN TIẾNG ANH (subject_id = 2) - MỨC ĐỘ DỄ (20 câu)

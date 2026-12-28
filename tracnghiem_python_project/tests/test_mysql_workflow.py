@@ -535,6 +535,52 @@ class MySQLWorkflowTests(unittest.TestCase):
         with patch("learning_repository.time.time", return_value=2000):
             self.assertEqual(learning.assignment_attempts(student_id, assignment)["official_score"], 10)
 
+    def execute(self, query, parameters=()):
+        with closing(connect()) as connection, closing(connection.cursor()) as cursor:
+            cursor.execute(query, parameters)
+            connection.commit()
+
+    def test_deleted_question_does_not_block_automatic_submission(self):
+        subject = self.bank()
+        with patch("learning_repository.time.time", return_value=5000):
+            learning.expire_due_sessions()  # Runs left over from other tests.
+            students = [self.register()[0] for _ in range(2)]
+            runs = [learning.start_practice(s, subject, "EASY", 3, 60) for s in students]
+        self.execute("DELETE FROM questions WHERE subject_id=%s AND question_content='Câu hỏi 0'", (subject,))
+        with patch("learning_repository.time.time", return_value=5061):
+            self.assertEqual(learning.expire_due_sessions(), 2)
+            for student, run in zip(students, runs):
+                self.assertEqual(learning.get_run(student, run["id"])["result"]["total"], 3)
+                self.assertEqual(len(history(student)), 1)
+
+    def test_deleted_subject_still_lets_student_submit_practice(self):
+        subject, (student, _) = self.bank(), self.register()
+        with patch("learning_repository.time.time", return_value=5000):
+            run = learning.start_practice(student, subject, "EASY", 3, 60)
+            learning.save_answer(student, run["id"], 0, self.correct_answers(run["id"])[0])
+            self.execute("DELETE FROM subjects WHERE subject_id=%s", (subject,))
+            self.assertEqual(learning.submit_run(student, run["id"])["result"]["score"], 3.33)
+            self.assertEqual(learning.get_run(student, run["id"])["result"]["correct"], 1)
+        self.assertEqual(history(student), [])
+
+    def test_one_broken_run_does_not_stop_the_worker(self):
+        subject = self.bank()
+        with patch("learning_repository.time.time", return_value=5000):
+            learning.expire_due_sessions()
+            students = [self.register()[0] for _ in range(2)]
+            broken, healthy = [learning.start_practice(s, subject, "EASY", 3, 60)["id"] for s in students]
+        finish = learning._finish
+        def sometimes(cursor, row, now):
+            if row["run_id"] == broken:
+                raise ValueError("broken payload")
+            return finish(cursor, row, now)
+        with patch("learning_repository.time.time", return_value=5061):
+            with patch("learning_repository._finish", side_effect=sometimes), self.assertLogs("shared.learning_repository", "ERROR") as logs:
+                self.assertEqual(learning.expire_due_sessions(), 1)
+            self.assertIn(broken, logs.output[0])
+            self.assertEqual(learning.get_run(students[1], healthy)["status"], "submitted")
+            self.assertEqual(learning.expire_due_sessions(), 1)
+
     def test_learning_draft_and_cross_grade_scope(self):
         admin, teacher, _, subject, classroom, topic, _, _ = self.learning_fixture()
         draft = learning.create_question(teacher, topic, "Chưa duyệt", ["A", "B", "C", "D"], 0, "EASY", "Lời giải")

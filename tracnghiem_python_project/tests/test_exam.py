@@ -16,6 +16,18 @@ from repository import Error
 from streamlit.testing.v1 import AppTest
 
 
+class SeedTests(unittest.TestCase):
+    def test_corrected_sample_answers(self):
+        lines = (Path(__file__).resolve().parents[1] / "database" / "tracnghiem_python2.sql").read_text(encoding="utf-8").splitlines()
+        # cosA = (36 + 49 - 25) / (2 * 6 * 7) = 5/7, option B.
+        cosine = next(line for line in lines if "Tính cosA?" in line)
+        self.assertIn("'5/7'", cosine)
+        self.assertTrue(cosine.rstrip().endswith("'B'),"), cosine)
+        digit = next(line for line in lines if "số 345" in line)
+        self.assertIn("Chữ số hàng chục của số 345 là?", digit)
+        self.assertTrue(digit.rstrip().endswith("'B'),"), digit)
+
+
 class ExamEngineTests(unittest.TestCase):
     def test_deadline_and_frozen_retry(self):
         attempt = create_attempt(DEMO_QUESTIONS[:3], 60, now=100)
