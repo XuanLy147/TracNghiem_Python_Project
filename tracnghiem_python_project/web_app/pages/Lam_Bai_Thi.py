@@ -60,7 +60,7 @@ def show_matrix(attempt, prefix):
                 if current == index:
                     state += ", đang xem"
                 with col:
-                    st.button(f"{index + 1}{' ✓' if answered else ''}", key=f"{prefix}_jump_{index}",
+                    st.button(str(index + 1), key=f"{prefix}_jump_{index}",
                               help=f"Câu {index + 1}: {state}", type="primary" if answered else "secondary",
                               width="stretch", on_click=navigate, args=(index,))
         st.html(f'<style>.st-key-{prefix}_jump_{current} button {{outline:2px solid #2563eb;outline-offset:2px;border-bottom:4px solid #1745a6;}}</style>')

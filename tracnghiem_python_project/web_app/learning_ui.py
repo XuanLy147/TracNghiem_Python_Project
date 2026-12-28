@@ -8,7 +8,6 @@ import time
 
 import streamlit as st
 import ai_tutor
-from auth import navigation
 from history_ui import answer_markup, parse_attempt_id
 from home_ui import score_text
 import learning_repository as learning
@@ -57,7 +56,7 @@ def ai_controls(student_id, run, index, prefix, mode="explain"):
 def result_answers(result, prefix, student=None, run=None):
     st.html(Path(__file__).with_name("history.css"))
     st.html('<section class="school-result-summary"><h2>' + escape(result.get("assignment_title", result["subject_name"])) +
-        '</h2><p class="school-score">' + str(result["score"]).replace(".", ",") + ' / 10</p><p>' + str(result["correct"]) +
+        '</h2><p class="school-score">' + score_text(result["score"]) + '</p><p>' + str(result["correct"]) +
         ' câu đúng · ' + str(result["total"] - result["correct"] - result["unanswered"]) + ' câu sai · ' + str(result["unanswered"]) + ' câu bỏ trống</p></section>')
     st.subheader("Đối chiếu đáp án")
     states = {"all": "Tất cả câu hỏi", "wrong": "Câu sai và bỏ trống", "correct": "Câu đúng"}
@@ -173,13 +172,16 @@ def render_run(student, run_id):
         with timer:
             _countdown(student["student_id"], run)
     def matrix(prefix):
-        st.subheader("Danh sách câu hỏi")
-        for start in range(0, total, 5):
-            for index, column in zip(range(start, min(start + 5, total)), st.columns(5, gap="small")):
-                column.button(str(index + 1), icon=":material/check:" if run["answers"][index] is not None else None,
-                    key=f"{prefix}_{run_id}_{index}", width="stretch", disabled=bool(pending), type="primary" if run["answers"][index] is not None else "secondary",
-                    help=f"Câu {index + 1}: " + ("đã trả lời" if run["answers"][index] is not None else "chưa trả lời"),
-                    on_click=_navigate, args=(student["student_id"], run_id, index))
+        with st.container(key=f"matrix_{prefix}"):
+            st.markdown("### Danh sách câu hỏi")
+            st.html('<div class="legend"><span><i class="legend-answered" aria-hidden="true"></i>Đã trả lời</span><span><i aria-hidden="true"></i>Đang xem</span><span><i class="legend-empty" aria-hidden="true"></i>Chưa trả lời</span></div>')
+            for start in range(0, total, 5):
+                for index, column in zip(range(start, min(start + 5, total)), st.columns(5, gap="small")):
+                    done = run["answers"][index] is not None
+                    column.button(str(index + 1), key=f"{prefix}_{run_id}_{index}", width="stretch", disabled=bool(pending),
+                        type="primary" if done else "secondary",
+                        help=f"Câu {index + 1}: " + ("đã trả lời" if done else "chưa trả lời") + (", đang xem" if index == current else ""),
+                        on_click=_navigate, args=(student["student_id"], run_id, index))
         st.html(f'<style>.st-key-{prefix}_{run_id}_{current} button {{outline:2px solid #2563eb;outline-offset:2px;}}</style>')
     with st.container(key="mobile_matrix"):
         with st.expander("Danh sách câu hỏi"):
@@ -217,24 +219,26 @@ def render_run(student, run_id):
 
 
 def render_practice(student):
-    run_id = st.query_params.get("run") or st.session_state.get("practice_run_id")
+    # Only the address reopens a finished run; the menu link carries none and offers a new exam.
+    run_id = st.query_params.get("run")
     try:
         if run_id is None:
             resumed = learning.resume_practice(student["student_id"])
             run_id = resumed["id"] if resumed else None
         if run_id:
-            state = learning.get_run(student["student_id"], run_id)
-            st.session_state.practice_run_id = run_id
-            if state["status"] == "submitted":
-                navigation(student)
-                st.title("Kết quả tự luyện")
-            run = render_run(student, run_id)
-            if run["assignment_id"] is not None:
-                st.warning("Đây là bài được giao theo lớp.")
-            if run["status"] == "submitted" and st.button("Làm bài mới", type="primary"):
-                st.session_state.pop("practice_run_id", None)
-                st.query_params.pop("run", None)
-                st.rerun()
+            if st.query_params.get("run") != run_id:
+                st.query_params["run"] = run_id
+            if learning.get_run(student["student_id"], run_id)["status"] == "active":
+                render_run(student, run_id)
+                return
+            with school_layout(student=student, active="exam"):
+                heading("Kết quả tự luyện", "Đối chiếu đáp án rồi luyện tiếp phần còn chưa chắc.")
+                run = render_run(student, run_id)
+                if run["assignment_id"] is not None:
+                    st.warning("Đây là bài được giao theo lớp.")
+                if st.button("Làm bài mới", type="primary"):
+                    st.query_params.pop("run", None)
+                    st.rerun()
             return
         with school_layout(student=student, active="exam"):
             heading("Làm bài thi tự luyện", "Chọn môn học và mức độ phù hợp để bắt đầu bài thi.")
@@ -257,7 +261,6 @@ def render_practice(student):
                 st.caption("Đáp án được lưu để tiếp tục khi tải lại trang. Đồng hồ bắt đầu ngay khi bạn bắt đầu bài.")
                 if st.button("Bắt đầu bài thi", type="primary"):
                     run = learning.start_practice(student["student_id"], subject, difficulty, count, minutes * 60)
-                    st.session_state.practice_run_id = run["id"]
                     st.query_params["run"] = run["id"]
                     st.rerun()
     except (ValueError, school.AccessDenied) as exc:
