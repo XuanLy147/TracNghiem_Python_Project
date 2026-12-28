@@ -205,6 +205,10 @@ class DesktopService:
                 school._id(question_id)
                 cursor.execute('UPDATE questions SET question_content=%s,option_a=%s,option_b=%s,option_c=%s,option_d=%s,correct_option=%s,difficulty_level=%s WHERE subject_id=%s AND question_id=%s', (*values, question_id))
 
+    def delete_legacy_question(self, question_id):
+        school._delete_unused(self.actor, 'questions', 'question_id', question_id, (
+            ('bài làm đã dùng câu này', 'SELECT 1 FROM attempt_details WHERE question_id=%s'),), 'Câu hỏi không còn tồn tại.')
+
     def import_legacy(self, data):
         # Same original column contract; bounded parser and one atomic transaction.
         from openpyxl import load_workbook

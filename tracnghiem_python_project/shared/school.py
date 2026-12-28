@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum
 import re
+import time
 
 from mysql.connector import IntegrityError
 from shared import login_guard
@@ -224,6 +225,92 @@ def enroll_student(actor, class_id, student_id):
         if exc.errno == 1452:
             raise ValueError("Học sinh không tồn tại.") from exc
         raise
+
+
+def _enrollment(cursor, class_id, student_id):
+    """Lock the student before anything about their runs, like every exam operation does."""
+    cursor.execute("SELECT student_id FROM students WHERE student_id=%s FOR UPDATE", (student_id,))
+    cursor.fetchone()
+    cursor.execute("SELECT enrollment_id,school_year_id FROM class_enrollments WHERE class_id=%s AND student_id=%s FOR UPDATE", (class_id, student_id))
+    row = cursor.fetchone()
+    if row is None:
+        raise LookupError("Học sinh không còn trong lớp này. Tải lại danh sách.")
+    return row
+
+
+def unenroll_student(actor, class_id, student_id):
+    """Undo a mistaken enrollment; once there is class work the student must be transferred instead."""
+    _roles(actor, Role.ADMIN)
+    _id(class_id)
+    _id(student_id)
+    with transaction() as cursor:
+        _live(cursor, actor, Role.ADMIN)
+        enrolled = _enrollment(cursor, class_id, student_id)
+        cursor.execute("SELECT 1 FROM exam_sessions r JOIN assignment_classes ac ON ac.assignment_id=r.assignment_id WHERE r.student_id=%s AND ac.class_id=%s LIMIT 1", (student_id, class_id))
+        if cursor.fetchone() is not None:
+            raise SchoolConflict("Học sinh đã có bài làm trong lớp này nên không gỡ được. Dùng Chuyển lớp để giữ điểm.")
+        cursor.execute("DELETE FROM class_enrollments WHERE enrollment_id=%s", (enrolled["enrollment_id"],))
+
+
+def transfer_student(actor, student_id, from_class_id, to_class_id):
+    """Move within one school year; submitted work stays in the old class report."""
+    _roles(actor, Role.ADMIN)
+    for value in (student_id, from_class_id, to_class_id):
+        _id(value)
+    if from_class_id == to_class_id:
+        raise ValueError("Chọn lớp khác với lớp hiện tại.")
+    with transaction() as cursor:
+        _live(cursor, actor, Role.ADMIN)
+        enrolled = _enrollment(cursor, from_class_id, student_id)
+        cursor.execute("SELECT school_year_id FROM school_classes WHERE class_id=%s FOR UPDATE", (to_class_id,))
+        target = cursor.fetchone()
+        if target is None or target["school_year_id"] != enrolled["school_year_id"]:
+            raise ValueError("Chỉ chuyển được sang lớp đang có trong cùng năm học.")
+        cursor.execute("SELECT 1 FROM exam_sessions WHERE student_id=%s AND assignment_id IS NOT NULL AND status='active' AND deadline>%s LIMIT 1", (student_id, time.time()))
+        if cursor.fetchone() is not None:
+            raise SchoolConflict("Học sinh đang làm bài được giao. Chờ nộp bài rồi chuyển lớp.")
+        cursor.execute("UPDATE class_enrollments SET class_id=%s WHERE enrollment_id=%s", (to_class_id, enrolled["enrollment_id"]))
+
+
+def _delete_unused(actor, table, identifier, value, checks, missing):
+    """Table and column names are literals from this module. Children are counted here because
+    several legacy foreign keys cascade and would silently erase questions and results."""
+    _roles(actor, Role.ADMIN)
+    _id(value)
+    try:
+        with transaction() as cursor:
+            _live(cursor, actor, Role.ADMIN)
+            cursor.execute(f"SELECT {identifier} FROM {table} WHERE {identifier}=%s FOR UPDATE", (value,))
+            if cursor.fetchone() is None:
+                raise LookupError(missing)
+            found = []
+            for label, query in checks:
+                cursor.execute(query + " LIMIT 1", (value,))
+                if cursor.fetchone() is not None:
+                    found.append(label)
+            if found:
+                raise SchoolConflict("Chưa xóa được vì còn " + ", ".join(found) + ".")
+            cursor.execute(f"DELETE FROM {table} WHERE {identifier}=%s", (value,))
+    except IntegrityError as exc:
+        if exc.errno == 1451:
+            raise SchoolConflict("Chưa xóa được vì dữ liệu vừa được dùng ở nơi khác. Tải lại danh sách.") from exc
+        raise
+
+
+def delete_class(actor, class_id):
+    _delete_unused(actor, "school_classes", "class_id", class_id, (
+        ("học sinh", "SELECT 1 FROM class_enrollments WHERE class_id=%s"),
+        ("phân công giảng dạy", "SELECT 1 FROM teaching_assignments WHERE class_id=%s"),
+        ("bài đã giao", "SELECT 1 FROM assignment_classes WHERE class_id=%s")), "Không tìm thấy lớp.")
+
+
+def delete_subject(actor, subject_id):
+    _delete_unused(actor, "subjects", "subject_id", subject_id, (
+        ("câu hỏi tự luyện", "SELECT 1 FROM questions WHERE subject_id=%s"),
+        ("chủ đề", "SELECT 1 FROM curriculum_topics WHERE subject_id=%s"),
+        ("phân công giảng dạy", "SELECT 1 FROM teaching_assignments WHERE subject_id=%s"),
+        ("bài đã giao", "SELECT 1 FROM school_assignments WHERE subject_id=%s"),
+        ("kết quả tự luyện", "SELECT 1 FROM quiz_attempts WHERE subject_id=%s")), "Không tìm thấy môn học.")
 
 
 def assign_teacher(actor, class_id, subject_id, teacher_id):

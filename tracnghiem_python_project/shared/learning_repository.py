@@ -147,6 +147,37 @@ def update_question(actor, question_id, expected_revision, text, options, correc
         cursor.execute("UPDATE school_questions SET question_text=%s,options_json=%s,correct_index=%s,difficulty=%s,explanation=%s,source_reference=%s,state='draft',approved_teacher_id=NULL,revision=revision+1 WHERE question_id=%s", (*values, question_id))
 
 
+def delete_question(actor, question_id, expected_revision):
+    """Assignments keep their own snapshot, so removing a bank question never changes an exam."""
+    school._id(question_id)
+    school._id(expected_revision)
+    with legacy.transaction() as (_, cursor):
+        _staff(cursor, actor)
+        cursor.execute("SELECT * FROM school_questions WHERE question_id=%s FOR UPDATE", (question_id,))
+        row = cursor.fetchone()
+        if row is None:
+            raise ValueError("Câu hỏi không tồn tại.")
+        _topic(cursor, actor, row["topic_id"])
+        if actor.role is Role.TEACHER and row["author_teacher_id"] != actor.account_id:
+            raise AccessDenied("Chỉ người soạn hoặc quản trị được xóa câu hỏi.")
+        if row["revision"] != expected_revision:
+            raise school.SchoolConflict("Câu hỏi đã được sửa ở nơi khác. Vui lòng tải lại.")
+        cursor.execute("DELETE FROM school_questions WHERE question_id=%s", (question_id,))
+
+
+def delete_topic(actor, topic_id):
+    school._id(topic_id)
+    with legacy.transaction() as (_, cursor):
+        _staff(cursor, actor)
+        cursor.execute("SELECT topic_id FROM curriculum_topics WHERE topic_id=%s FOR UPDATE", (topic_id,))
+        cursor.fetchone()
+        _topic(cursor, actor, topic_id)
+        cursor.execute("SELECT question_id FROM school_questions WHERE topic_id=%s LIMIT 1", (topic_id,))
+        if cursor.fetchone() is not None:
+            raise school.SchoolConflict("Chưa xóa được vì chủ đề còn câu hỏi.")
+        cursor.execute("DELETE FROM curriculum_topics WHERE topic_id=%s", (topic_id,))
+
+
 def approve_question(actor, question_id, expected_revision):
     school._id(question_id)
     school._id(expected_revision)
@@ -212,8 +243,11 @@ def publish_assignment(actor, title, class_ids, question_ids, opens_at, closes_a
         return assignment_id
 
 
-def _student_assignment(cursor, student_id, assignment_id):
+def _student_assignment(cursor, student_id, assignment_id, lock=False):
     school._id(assignment_id)
+    if lock:
+        cursor.execute("SELECT assignment_id FROM school_assignments WHERE assignment_id=%s LOCK IN SHARE MODE", (assignment_id,))
+        cursor.fetchone()
     cursor.execute("SELECT a.*,s.subject_name FROM school_assignments a JOIN subjects s ON s.subject_id=a.subject_id WHERE a.assignment_id=%s AND EXISTS(SELECT 1 FROM assignment_classes ac JOIN class_enrollments e ON e.class_id=ac.class_id WHERE ac.assignment_id=a.assignment_id AND e.student_id=%s)", (assignment_id, student_id))
     row = cursor.fetchone()
     if row is None:
@@ -240,6 +274,56 @@ def staff_assignments(actor):
         scope = " WHERE a.creator_teacher_id=%s AND NOT EXISTS(SELECT 1 FROM assignment_classes ac WHERE ac.assignment_id=a.assignment_id AND NOT EXISTS(SELECT 1 FROM teaching_assignments t WHERE t.class_id=ac.class_id AND t.subject_id=a.subject_id AND t.teacher_id=%s))" if actor.role is Role.TEACHER else ""
         cursor.execute("SELECT a.assignment_id,a.title,a.grade,a.opens_at,a.closes_at,a.max_attempts,a.score_policy,s.subject_name FROM school_assignments a JOIN subjects s ON s.subject_id=a.subject_id" + scope + " ORDER BY a.assignment_id DESC", (actor.account_id, actor.account_id) if actor.role is Role.TEACHER else ())
         return cursor.fetchall()
+
+
+def _locked_assignment(cursor, actor, assignment_id):
+    school._id(assignment_id)
+    cursor.execute("SELECT assignment_id FROM school_assignments WHERE assignment_id=%s FOR UPDATE", (assignment_id,))
+    cursor.fetchone()
+    return _staff_assignment(cursor, actor, assignment_id)
+
+
+def extend_assignment(actor, assignment_id, closes_at):
+    """Later closing time only. Attempts already running keep the deadline they started with."""
+    if type(closes_at) not in (int, float) or not math.isfinite(closes_at):
+        raise ValueError("Giờ đóng bài mới không hợp lệ.")
+    with legacy.transaction() as (_, cursor):
+        _staff(cursor, actor)
+        assignment = _locked_assignment(cursor, actor, assignment_id)
+        if time.time() >= assignment["closes_at"]:
+            raise ValueError("Bài đã đóng nên không gia hạn được. Hãy giao bài mới.")
+        if closes_at <= assignment["closes_at"]:
+            raise ValueError("Giờ đóng mới cần muộn hơn giờ đóng hiện tại.")
+        cursor.execute("UPDATE school_assignments SET closes_at=%s WHERE assignment_id=%s", (closes_at, assignment_id))
+
+
+def close_assignment(actor, assignment_id):
+    """Close now and submit whatever each student has saved; returns how many runs were submitted."""
+    with legacy.transaction() as (_, cursor):
+        _staff(cursor, actor)
+        assignment = _locked_assignment(cursor, actor, assignment_id)
+        now = time.time()
+        if now >= assignment["closes_at"]:
+            raise ValueError("Bài đã đóng.")
+        if now <= assignment["opens_at"]:
+            raise ValueError("Bài chưa mở. Dùng Hủy bài giao nếu không cần nữa.")
+        cursor.execute("UPDATE school_assignments SET closes_at=%s WHERE assignment_id=%s", (now, assignment_id))
+    # Runs are submitted only after the assignment lock is released: students lock themselves first.
+    with legacy.transaction() as (_, cursor):
+        cursor.execute("SELECT student_id,run_id FROM exam_sessions WHERE assignment_id=%s AND status='active'", (assignment_id,))
+        due = cursor.fetchall()
+    return _submit_due(due)
+
+
+def cancel_assignment(actor, assignment_id):
+    with legacy.transaction() as (_, cursor):
+        _staff(cursor, actor)
+        _locked_assignment(cursor, actor, assignment_id)
+        cursor.execute("SELECT run_id FROM exam_sessions WHERE assignment_id=%s LIMIT 1 LOCK IN SHARE MODE", (assignment_id,))
+        if cursor.fetchone() is not None:
+            raise school.SchoolConflict("Không hủy được vì đã có học sinh làm bài. Dùng Đóng sớm để kết thúc bài.")
+        cursor.execute("DELETE FROM assignment_classes WHERE assignment_id=%s", (assignment_id,))
+        cursor.execute("DELETE FROM school_assignments WHERE assignment_id=%s", (assignment_id,))
 
 
 def _finish(cursor, row, now):
@@ -304,8 +388,9 @@ def _insert_run(cursor, student_id, assignment_id, questions, duration, context,
 def start_assignment(student_id, assignment_id):
     with legacy.transaction() as (_, cursor):
         _student(cursor, student_id)
+        # Shared lock: an extension or early close either happens before this start or sees its run.
+        assignment = _student_assignment(cursor, student_id, assignment_id, lock=True)
         now = time.time()
-        assignment = _student_assignment(cursor, student_id, assignment_id)
         _settle_student(cursor, student_id, now)
         cursor.execute("SELECT * FROM exam_sessions WHERE student_id=%s AND assignment_id=%s AND status='active' FOR UPDATE", (student_id, assignment_id))
         active = cursor.fetchone()
@@ -498,6 +583,10 @@ def assignment_report(actor, assignment_id):
         roster = cursor.fetchall()
         cursor.execute("SELECT student_id,run_id,status,score,submitted_at FROM exam_sessions WHERE assignment_id=%s ORDER BY session_id", (assignment_id,))
         runs = cursor.fetchall()
+        moved = {r["student_id"] for r in runs} - {pupil["student_id"] for pupil in roster}
+        if moved:
+            cursor.execute("SELECT student_id,username,full_name,'Đã chuyển lớp' AS class_name FROM students WHERE student_id IN (" + ",".join(["%s"] * len(moved)) + ") ORDER BY full_name,student_id", tuple(moved))
+            roster += cursor.fetchall()
         for pupil in roster:
             owned = [r for r in runs if r["student_id"] == pupil["student_id"]]
             completed = [r for r in owned if r["status"] == "submitted"]
@@ -523,8 +612,15 @@ def expire_due_sessions(limit=100):
     if type(limit) is not int or not 1 <= limit <= 1000:
         raise ValueError("Giới hạn xử lý không hợp lệ.")
     with legacy.transaction() as (_, cursor):
-        cursor.execute("SELECT student_id,run_id FROM exam_sessions WHERE status='active' AND deadline<=%s ORDER BY deadline LIMIT %s", (time.time(), limit))
+        now = time.time()
+        # The second condition finishes an early close that was interrupted before submitting every run.
+        cursor.execute("SELECT r.student_id,r.run_id FROM exam_sessions r LEFT JOIN school_assignments a ON a.assignment_id=r.assignment_id WHERE r.status='active' AND (r.deadline<=%s OR a.closes_at<=%s) ORDER BY r.deadline LIMIT %s", (now, now, limit))
         due = cursor.fetchall()
+    return _submit_due(due)
+
+
+def _submit_due(due):
+    """One transaction per run, student locked first."""
     processed = 0
     for item in due:
         finished = False
@@ -533,9 +629,8 @@ def expire_due_sessions(limit=100):
                 _student(cursor, item["student_id"])
                 cursor.execute("SELECT * FROM exam_sessions WHERE run_id=%s AND student_id=%s FOR UPDATE", (item["run_id"], item["student_id"]))
                 row = cursor.fetchone()
-                now = time.time()
-                if row and row["status"] == "active" and row["deadline"] <= now:
-                    _finish(cursor, row, now)
+                if row and row["status"] == "active":
+                    _finish(cursor, row, time.time())
                     finished = True
         except (IntegrityError, DataError, ValueError, KeyError, TypeError, AccessDenied) as exc:
             # One unreadable run must not hold back everyone else's; lost connections still propagate.

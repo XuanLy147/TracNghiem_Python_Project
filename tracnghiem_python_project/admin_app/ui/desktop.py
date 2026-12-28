@@ -6,7 +6,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 
 from mysql.connector import Error
-from admin_app.services import DesktopService, login, student_template, whole_number, VN
+from admin_app.services import DesktopService, local_time, login, student_template, whole_number, VN
 from admin_app.ui.widgets import Choice, DataTable, Form, text_window, theme, NAVY, GOLD, GROUND
 from shared import school, school_import, learning_repository as learning, ai_tutor, repository
 from shared.reports import csv_report, result_text
@@ -261,6 +261,10 @@ class DesktopApp:
             refresh()
         self.run(work, done, form)
 
+    def confirm(self, title, text, work, done):
+        if messagebox.askyesno(title, text, parent=self.root):
+            self.run(work, done)
+
     def classes(self):
         self.header('Lớp học', 'Quản lý lớp theo năm học, xếp học sinh và phân công giảng dạy.')
         self.run(self.service.class_data, self.classes_render)
@@ -292,7 +296,11 @@ class DesktopApp:
                 form.field('year', 'Năm học', options=[(r['school_year_id'], year_name(r)) for r in years])
                 form.field('grade', 'Khối lớp', options=[(i, str(i)) for i in range(6, 13)])
                 form.field('name', 'Tên lớp')
+            def remove():
+                selected = current['table'].selected()
+                self.confirm('Xóa lớp', f"Xóa lớp {selected['class_name']}? Chỉ xóa được lớp chưa có học sinh, phân công và bài giao.", lambda: school.delete_class(self.actor, selected['class_id']), lambda _: self.classes())
             self.button(filters, 'Tạo lớp', new_class)
+            self.button(filters, 'Xóa lớp', remove)
         self.button(filters, 'Tải lại', self.classes)
         render()
 
@@ -317,7 +325,12 @@ class DesktopApp:
             self.button(tools, 'Xếp học sinh', lambda: self.enroll(row))
             self.button(tools, 'Nhập Excel', lambda: self.import_students(row))
             self.button(tools, 'Tải mẫu Excel', self.export_template)
-        self.table([('student_id','Mã',80),('username','Tên đăng nhập',220),('full_name','Họ tên',350)], roster, students)
+            self.button(tools, 'Chuyển lớp', lambda: self.transfer(row, pupils.selected()))
+            def unenroll():
+                pupil = pupils.selected()
+                self.confirm('Gỡ khỏi lớp', f"Gỡ {pupil['full_name']} khỏi lớp {row['class_name']}? Học sinh sẽ không còn thấy bài của lớp này. Tài khoản vẫn được giữ.", lambda: school.unenroll_student(self.actor, row['class_id'], pupil['student_id']), lambda _: self.open_class(row))
+            self.button(tools, 'Gỡ khỏi lớp', unenroll)
+        pupils = self.table([('student_id','Mã',80),('username','Tên đăng nhập',220),('full_name','Họ tên',350)], roster, students)
         actions = ttk.Frame(staff)
         actions.pack(fill='x', pady=(0, 12))
         table = self.table([('subject_name','Môn học',250),('full_name','Giáo viên',350)], teaching, staff)
@@ -334,6 +347,16 @@ class DesktopApp:
                     self.run(lambda: school.unassign_teacher(self.actor, row['class_id'], selected['subject_id'], selected['teacher_id']), lambda _: self.open_class(row))
             self.button(actions, 'Thêm phân công', assign, True)
             self.button(actions, 'Thu hồi phân công', revoke)
+
+    def transfer(self, row, pupil):
+        def choose(data):
+            others = [c for c in data[0] if c['school_year_id'] == row['school_year_id'] and c['class_id'] != row['class_id']]
+            if not others:
+                raise ValueError('Chưa có lớp khác trong cùng năm học để chuyển đến.')
+            form = self.form('Chuyển lớp · ' + pupil['full_name'], lambda v, f: self.save(lambda: school.transfer_student(self.actor, pupil['student_id'], row['class_id'], v['target']), f, lambda: self.open_class(row)), 'Chuyển lớp',
+                             'Học sinh sẽ không còn thấy bài và kết quả của lớp cũ. Giáo viên vẫn xem được điểm cũ trong báo cáo.')
+            form.field('target', 'Lớp mới', options=[(c['class_id'], f"{c['class_name']} · Khối {c['grade']}") for c in others])
+        self.run(self.service.class_data, choose)
 
     def enroll(self, row):
         window = tk.Toplevel(self.root)
@@ -490,7 +513,17 @@ class DesktopApp:
             def subject_form():
                 form = self.form('Thêm môn học', lambda v, f: self.save(lambda: school.create_subject(self.actor, v['name']), f, self.bank))
                 form.field('name','Tên môn học')
+            def remove():
+                if not scope:
+                    raise ValueError('Chưa có môn học để xóa.')
+                names = {s['subject_id']: s['subject_name'] for s, _ in scope}
+                def submit(v, f):
+                    if messagebox.askyesno('Xóa môn học', f"Xóa môn {names[v['subject']]}? Thao tác này không hoàn tác được.", parent=f):
+                        self.save(lambda: school.delete_subject(self.actor, v['subject']), f, self.bank)
+                form = self.form('Xóa môn học', submit, 'Xóa môn', 'Chỉ xóa được môn chưa có câu hỏi, chủ đề, phân công, bài giao và kết quả.')
+                form.field('subject', 'Môn học', options=list(names.items()))
             self.button(tools, 'Thêm môn', subject_form)
+            self.button(tools, 'Xóa môn', remove)
             self.button(tools, 'Câu hỏi tự luyện / Excel', self.legacy_bank)
         self.button(tools, 'Tải lại', self.bank)
         if not scope:
@@ -532,7 +565,7 @@ class DesktopApp:
         if not topics:
             ttk.Label(area, text='Chưa có chủ đề. Thêm chủ đề để soạn câu hỏi.').pack(anchor='w')
             return
-        topic = Choice(tools, [(r['topic_id'], r['chapter_name'] + ' · ' + r['topic_name']) for r in topics], width=45)
+        topic = Choice(tools, [(r['topic_id'], r['chapter_name'] + ' · ' + r['topic_name']) for r in topics], width=36)
         topic.pack(side='left', padx=8)
         holder = ttk.Frame(area)
         holder.pack(fill='both', expand=True)
@@ -540,6 +573,7 @@ class DesktopApp:
             topic_id = topic.value()
             self.run(lambda: learning.bank_questions(self.actor, topic_id), lambda rows: self.bank_questions(holder, topic_id, rows, load))
         self.button(tools, 'Xem câu hỏi', load, True)
+        self.button(tools, 'Xóa chủ đề', lambda: self.confirm('Xóa chủ đề', 'Xóa chủ đề đang chọn? Chỉ xóa được chủ đề không còn câu hỏi.', (lambda topic_id: lambda: learning.delete_topic(self.actor, topic_id))(topic.value()), lambda _: reload()))
 
     def bank_questions(self, holder, topic_id, rows, reload):
         for widget in holder.winfo_children():
@@ -552,7 +586,11 @@ class DesktopApp:
         def approve():
             q = table.selected()
             self.run(lambda: learning.approve_question(self.actor, q['question_id'], q['revision']), lambda _: reload())
+        def remove():
+            q = table.selected()
+            self.confirm('Xóa câu hỏi', f"Xóa câu #{q['question_id']} khỏi ngân hàng? Bài đã giao vẫn giữ bản lưu của câu này.", lambda: learning.delete_question(self.actor, q['question_id'], q['revision']), lambda _: reload())
         self.button(tools, 'Duyệt câu', approve)
+        self.button(tools, 'Xóa câu', remove)
         def copy():
             def choose(old):
                 window = tk.Toplevel(self.root)
@@ -633,7 +671,11 @@ class DesktopApp:
                                 load()
                             self.run(lambda:self.service.import_legacy(data),imported)
                 self.button(actions,'Thêm câu',edit,True)
+                def remove():
+                    q=table.selected()
+                    self.confirm('Xóa câu hỏi',f"Xóa câu #{q['question_id']}? Câu đã có trong bài làm của học sinh sẽ được giữ lại.",lambda:self.service.delete_legacy_question(q['question_id']),lambda _:load())
                 self.button(actions,'Sửa câu',lambda:edit(table.selected()))
+                self.button(actions,'Xóa câu',remove)
                 self.button(actions,'Nhập Excel',import_file)
                 self.button(actions,'Mẫu Excel',self.legacy_template)
             self.button(tools,'Tải câu hỏi',load,True)
@@ -652,9 +694,26 @@ class DesktopApp:
         self.header('Bài đã giao', 'Giao bài cho lớp và xem điểm, trạng thái, yêu cầu giải thích của học sinh.')
         def render(rows):
             tools=self.tools()
-            table=self.table([('assignment_id','Mã',70),('title','Tên bài',380),('subject_name','Môn học',160),('grade','Khối',75),('close','Đóng bài (VN)',180)], [dict(r,close=datetime.fromtimestamp(r['closes_at'],VN).strftime('%d/%m/%Y %H:%M')) for r in rows])
+            now=datetime.now(VN).timestamp()
+            table=self.table([('assignment_id','Mã',70),('title','Tên bài',330),('subject_name','Môn học',150),('grade','Khối',75),('state','Trạng thái',110),('close','Đóng bài (VN)',170)], [dict(r,close=datetime.fromtimestamp(r['closes_at'],VN).strftime('%d/%m/%Y %H:%M'),state='Chưa mở' if now<r['opens_at'] else 'Đang mở' if now<r['closes_at'] else 'Đã đóng') for r in rows])
+            def extend():
+                row=table.selected()
+                form=self.form('Gia hạn · '+row['title'],lambda v,f:self.save(lambda:learning.extend_assignment(self.actor,row['assignment_id'],local_time(v['closes'])),f,self.assignments),'Gia hạn','Học sinh đang làm dở giữ hạn nộp cũ; lượt bắt đầu sau khi gia hạn theo giờ đóng mới.')
+                form.field('closes','Giờ đóng mới — YYYY-MM-DD HH:MM',datetime.fromtimestamp(row['closes_at'],VN).strftime('%Y-%m-%d %H:%M'))
+            def close():
+                row=table.selected()
+                def closed(count):
+                    self.assignments()
+                    messagebox.showinfo('Đã đóng bài',f'Đã đóng bài và nộp {count} bài đang làm dở.',parent=self.root)
+                self.confirm('Đóng bài sớm',f"Đóng “{row['title']}” ngay bây giờ? Bài đang làm sẽ được nộp với các đáp án đã lưu, và đáp án được công bố cho học sinh. Không mở lại được.",lambda:learning.close_assignment(self.actor,row['assignment_id']),closed)
+            def cancel():
+                row=table.selected()
+                self.confirm('Hủy bài giao',f"Hủy “{row['title']}”? Chỉ hủy được khi chưa có học sinh nào làm. Không hoàn tác được.",lambda:learning.cancel_assignment(self.actor,row['assignment_id']),lambda _:self.assignments())
             self.button(tools,'Giao bài mới',self.publish_scope,True)
             self.button(tools,'Xem báo cáo',lambda:self.open_report(table.selected()))
+            self.button(tools,'Gia hạn',extend)
+            self.button(tools,'Đóng sớm',close)
+            self.button(tools,'Hủy bài giao',cancel)
             self.button(tools,'Tải lại',self.assignments)
         self.run(lambda:learning.staff_assignments(self.actor),render)
 

@@ -874,6 +874,39 @@ class MySQLWorkflowTests(unittest.TestCase):
             desktop.delete_legacy_question(rows[1]["question_id"])
         self.assertEqual(len(desktop.legacy_questions(subject)), 3)
 
+    def test_assignment_mixes_topics_and_levels_of_one_subject_and_grade(self):
+        from admin_app.services import DesktopService
+        admin, teacher, student_id, subject, classroom, topic, questions, single = self.learning_fixture()
+        second = learning.create_topic(teacher, subject, 6, "Chương hai", "Chủ đề khó")
+        hard = learning.create_question(teacher, second, "Câu\nkhó", ["1", "2", "3", "4"], 0, "HARD", "Lời giải")
+        learning.approve_question(teacher, hard, 1)
+        desktop = DesktopService(teacher)
+        topics = learning.topics(teacher, subject, 6)
+        found, classes = desktop.publish_options(subject, 6, topics, None)
+        self.assertEqual({q["question_id"] for q in found}, {*questions, hard})
+        self.assertIn(f"#{hard} · Khó · Chủ đề khó · Câu khó", [q["label"] for q in found])
+        self.assertEqual([c["class_id"] for c in classes], [classroom])
+        self.assertEqual([q["question_id"] for q in desktop.publish_options(subject, 6, topics, "HARD")[0]], [hard])
+        with self.assertRaisesRegex(ValueError, "Chọn ít nhất một chủ đề"):
+            desktop.publish_options(subject, 6, [], None)
+        with patch("learning_repository.time.time", return_value=1000):
+            mixed = learning.publish_assignment(teacher, "Đề trộn", [classroom], [questions[0], hard], 900, 2000, 120)
+            self.assertEqual(learning.start_assignment(student_id, mixed)["difficulty"], "MIXED")
+            self.assertEqual(learning.start_assignment(student_id, single)["difficulty"], "EASY")
+            school.assign_teacher(admin, self.other_class(admin, grade=7), subject, teacher.account_id)
+            seventh = learning.create_question(teacher, learning.create_topic(teacher, subject, 7, "C", "T"), "Lớp 7", ["1", "2", "3", "4"], 0, "EASY", "Lời giải")
+            learning.approve_question(teacher, seventh, 1)
+            with self.assertRaisesRegex(ValueError, "cùng môn và khối"):
+                learning.publish_assignment(teacher, "Sai khối", [classroom], [questions[0], seventh], 900, 2000, 120)
+
+    def test_migration_adds_the_mixed_level_to_an_old_table(self):
+        self.execute("DELETE FROM assignment_classes WHERE assignment_id IN (SELECT assignment_id FROM school_assignments WHERE difficulty NOT IN ('EASY','MEDIUM','HARD'))")
+        self.execute("ALTER IGNORE TABLE school_assignments MODIFY difficulty ENUM('EASY','MEDIUM','HARD') NOT NULL")
+        migrate_learning()
+        with closing(connect()) as connection, closing(connection.cursor()) as cursor:
+            cursor.execute("SELECT COLUMN_TYPE FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='school_assignments' AND column_name='difficulty'")
+            self.assertIn("'MIXED'", str(cursor.fetchone()[0]))
+
     def test_learning_draft_and_cross_grade_scope(self):
         admin, teacher, _, subject, classroom, topic, _, _ = self.learning_fixture()
         draft = learning.create_question(teacher, topic, "Chưa duyệt", ["A", "B", "C", "D"], 0, "EASY", "Lời giải")
