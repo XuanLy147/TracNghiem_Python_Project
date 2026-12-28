@@ -26,5 +26,6 @@ def migrate():
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     migrate()
     print("Schema web đã sẵn sàng; dữ liệu hiện có được giữ nguyên.")

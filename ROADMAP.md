@@ -7,8 +7,8 @@ Người dùng xác nhận lớp 6–12, ba vai trò học sinh/giáo viên/qu�
 - Ứng dụng quản trị/giáo viên Tkinter local có đăng nhập riêng, tài khoản giáo viên do quản trị tạo/khóa, năm học, lớp 6–12, xếp lớp và phân công theo lớp/môn. Mỗi thao tác kiểm tra lại tài khoản và quyền hiện tại.
 - Nhập danh sách học sinh Excel có mẫu, xem trước, lỗi từng dòng và ghi toàn bộ trong một giao dịch. Mật khẩu không hiện trong bản xem trước; học sinh đã tồn tại giữ mật khẩu cũ.
 - Giao bài cho các lớp được phân công: lịch mở/đóng, thời lượng, số lượt, điểm tốt nhất hoặc mới nhất, công bố ngay hoặc sau đóng đề, bật/tắt AI.
-- Học sinh nhận bài theo lớp, lưu câu trả lời và vị trí đang làm trong MySQL, đăng nhập lại để tiếp tục với cùng thứ tự đáp án/deadline. Worker tự nộp bài hết giờ. Giáo viên xem chưa làm/đang làm/đã nộp và xuất CSV theo quyền.
-- Một trường trên một database; một lớp cho mỗi học sinh/năm học, giữ lịch sử năm cũ. Chưa có chuyển lớp giữa năm hoặc tự động lên lớp.
+- Học sinh nhận bài theo lớp, lưu câu trả lời và vị trí đang làm trong MySQL, tải lại trang để tiếp tục với cùng thứ tự đáp án/deadline. Worker tự nộp bài hết giờ. Giáo viên xem chưa làm/đang làm/đã nộp và xuất CSV theo quyền.
+- Một trường trên một database; một lớp cho mỗi học sinh/năm học, giữ lịch sử năm cũ. Chuyển lớp giữa năm giữ điểm cũ trong báo cáo lớp cũ. Chưa có tự động lên lớp.
 
 Lượt cổng web trước đây đã kiểm tra luồng trình duyệt giao bài/làm/khôi phục/nộp/xem điểm bằng tài khoản minh họa; đó là bằng chứng lịch sử trước khi sửa kiến trúc. Lượt hiện tại kiểm tra dịch vụ app local giao bài → học viên web lưu/nộp → app local xem báo cáo trên MySQL riêng, cùng ảnh native Windows của các màn quản trị. Bộ 64 kiểm thử đạt gồm 20 ca MySQL; sau điểm sửa bàn phím cuối cùng, 9 ca desktop liên quan được chạy lại và đạt. Quyền chéo, thu hồi phân công, nộp trùng, ghi đồng thời, deadline, giới hạn lượt, khóa công bố, CRUD bảo toàn lịch sử và Excel rollback được kiểm tra. Migration ứng dụng thật vẫn chưa chạy.
 

@@ -38,5 +38,6 @@ def migrate():
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     migrate()
     print("Đã sẵn sàng chương trình, ngân hàng đã duyệt, giao bài và lưu tiến độ.")

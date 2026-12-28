@@ -4,27 +4,41 @@ Cập nhật: 2026-12-28. **Đọc file này trước**, rồi mở [KE_HOACH_SU
 
 ## Đang ở đâu
 
-- Đã xong: kiểm thử toàn dự án, báo cáo 25 mục, kế hoạch 23 Task (0–22).
-- **Chưa sửa dòng code nào.** Lượt lập kế hoạch chỉ thêm hai file trong `docs/`.
-- Việc kế tiếp: **Task 0**, bắt đầu bằng hỏi người dùng có đồng ý commit mốc hiện tại không. Sau đó làm Task 1.
-- Người dùng yêu cầu lập kế hoạch và bàn giao rồi sẽ compact. Họ **chưa** ra lệnh sửa code hay commit.
+- **Đã xong cả 23 Task (0–22)**, sửa đủ 26 lỗi, trên nhánh `sua-loi-2026-12`. Chưa gộp vào `main`, chưa push, chưa tạo PR.
+- 130 test đạt (kể cả test MySQL và chạy với bcrypt thật). Luồng trên database trống đạt: seed → migration hai lần → đổi mật khẩu admin → tạo lớp → giao bài → làm, nộp → báo cáo → chuyển lớp.
+- Chưa có người thứ hai review; phần review cuối do chính người sửa làm.
+
+## Việc người dùng cần làm
+
+1. **Sao lưu database, rồi chạy `python database/migrate_learning.py` trước khi mở app.** Thiếu bước này thì web và desktop đều không đăng nhập được.
+2. Cài đúng phiên bản thư viện: `python -m pip install -r requirements.txt`.
+3. Database đã có dữ liệu mẫu cũ thì sửa tay hai câu, ở Ngân hàng câu hỏi → Câu hỏi tự luyện / Excel → Sửa câu:
+   - Câu cosA (a=5, b=6, c=7): đáp án đúng là **B (5/7)**, không phải C.
+   - Câu "Số chục của số 345": đổi thành "Chữ số hàng chục của số 345 là?", đáp án B (4).
+4. Đăng nhập admin bằng `123456` sẽ bị bắt đổi mật khẩu.
+5. Xem lại QĐ1–QĐ7 trong kế hoạch; đó là mặc định do người sửa chọn.
 
 ## Tiến độ
 
 | Giai đoạn | Task | Trạng thái |
 |---|---|---|
-| 0. Giữ an toàn | 0 | Chưa làm |
-| 1. Điểm và nội dung đề | 1–5 | Chưa làm |
-| 2. Vận hành an toàn | 6–11 | Chưa làm |
-| 3. Dữ liệu và quản trị | 12–17 | Chưa làm |
-| 4. Trải nghiệm học sinh | 18–22 | Chưa làm |
+| 0. Giữ an toàn | 0 | Xong |
+| 1. Điểm và nội dung đề | 1–5 | Xong |
+| 2. Vận hành an toàn | 6–11 | Xong |
+| 3. Dữ liệu và quản trị | 12–17 | Xong |
+| 4. Trải nghiệm học sinh | 18–22 | Xong |
 
-Xong Task nào thì đánh dấu trong kế hoạch, cập nhật bảng này và thêm một dòng vào Nhật ký.
+## Hạn chế đã biết
+
+- Cookie giữ đăng nhập đặt bằng JavaScript nên không có cờ `HttpOnly`. Đừng hiển thị nội dung người dùng nhập bằng HTML chưa escape.
+- Hai tab cùng trình duyệt đăng nhập hai tài khoản: F5 có thể vào tài khoản của tab dùng sau.
+- Bảng `login_failures` không tự dọn các tên đăng nhập gõ sai.
+- Bài còn lượt nhưng đã nộp một lần hiện trạng thái "Đã nộp" và không nằm trong "Việc cần làm".
 
 ## Tình trạng kho mã
 
-- Nhánh `main`, commit cuối `d0b6a16` ngày 2026-06-07. Remote là GitHub của người dùng; **không push khi chưa được yêu cầu**.
-- Trước khi thêm `docs/`: 12 file đã sửa và 48 mục chưa theo dõi, đều là công sức chưa commit của người dùng. **Không dùng `git reset`, `git checkout --`, `git clean` hay `git stash`.**
+- Remote là GitHub của người dùng; **không push khi chưa được yêu cầu**.
+- `.impeccable/` (ảnh nháp thiết kế) chưa commit, là của người dùng. **Không dùng `git reset`, `git checkout --`, `git clean` hay `git stash`.**
 - Thư mục code là `tracnghiem_python_project/`; `PRODUCT.md`, `ROADMAP.md`, `DESIGN.md` nằm ở thư mục cha.
 
 ## Bản đồ code
@@ -33,8 +47,10 @@ Xong Task nào thì đánh dấu trong kế hoạch, cập nhật bảng này v�
 |---|---|
 | Bài giao, lượt làm, công bố điểm, ôn tập, worker | `shared/learning_repository.py` |
 | Đăng nhập học sinh, tự luyện, lịch sử | `shared/repository.py` |
+| Khóa khi nhập sai, giữ đăng nhập qua F5 | `shared/login_guard.py`, `shared/student_sessions.py`, `web_app/auth.py` |
 | Tài khoản, lớp, phân công, phân quyền | `shared/school.py` |
 | Màn thi, bài được giao, ôn tập | `web_app/learning_ui.py` |
+| Phân trang, hiện chữ nguyên văn | `web_app/paging.py`, `web_app/plain_text.py` |
 | Trang chủ, menu trái | `web_app/home_ui.py`, `web_app/home.css` |
 | CSS màn thi | `web_app/exam/exam.css` |
 | Desktop | `admin_app/ui/desktop.py`, `ui/widgets.py`, `services.py` |
@@ -60,18 +76,17 @@ Tài khoản `root`, không mật khẩu. Test tự tạo và xóa database `tra
 DB_PORT=3399 RUN_MYSQL_TESTS=1 python -B -X utf8 -m unittest discover -s tests
 ```
 
-Mốc trước khi sửa: 70 test, gồm 50 test thường và 20 test MySQL, đều đạt. Làm xong thì tắt MariaDB do mình bật, và chỉ tắt đúng tiến trình đó.
+Mốc hiện tại: 130 test đều đạt (trước khi sửa là 70). Làm xong thì tắt MariaDB do mình bật, và chỉ tắt đúng tiến trình đó.
 
 ## Điều cần biết
 
-- **Các quyết định QĐ1–QĐ7 trong kế hoạch do tôi chọn mặc định, người dùng chưa duyệt.** Đáng hỏi nhất: QĐ1 (chỉ mở đáp án khi hết lượt) và QĐ3 (khóa 2 phút sau 10 lần sai).
-- Lỗi 26 (câu cũ được sao chép làm đề vẫn hiện trong tự luyện) **mới đọc code, chưa tái hiện**. Task 2 có bước xác nhận.
+- Thêm bảng mới thì tăng số bảng trong `schema_ready()` của `shared/learning_repository.py`. Đổi cột cũ thì dùng `_upgrade_column` trong `migrate_learning.py`.
 - Đã thử bằng app nháp Streamlit 1.57: thêm `\` trước dấu câu thì nhãn radio hiện đúng nguyên văn; cookie đặt bằng `st.html(..., unsafe_allow_javascript=True)` đọc lại được sau F5; tùy chọn `server.showEmailPrompt` có tồn tại.
 - Khi gọi riêng test MySQL, đặt `PYTHONPATH=tests`, vì `tests` không phải package.
 - `transaction()` rollback khi có exception. Muốn ghi số lần nhập sai thì phải trả về bình thường.
 - `patch("learning_repository.time.time")` đổi giờ cho cả tiến trình; test có sẵn dựa vào điều này.
 - XAMPP mặc định không bật chế độ strict, nên MySQL cắt dữ liệu dài mà không báo lỗi.
-- Hệ thống đang chạy thật (nếu có) phải chạy `python database/migrate_learning.py` sau Task 8, 12, 17 và 20. Nhắc người dùng sao lưu trước; không tự chạy.
+- Hệ thống đang chạy thật (nếu có) phải chạy `python database/migrate_learning.py` sau khi cập nhật code. Nhắc người dùng sao lưu trước; không tự chạy.
 
 ## Cách làm việc với người dùng
 
@@ -82,8 +97,9 @@ Mốc trước khi sửa: 70 test, gồm 50 test thường và 20 test MySQL, đ
 
 ## Chưa từng kiểm tra
 
-AI với model thật, nhiều người thi cùng lúc, toàn bộ giao diện desktop bằng mắt, hộp thoại chọn file Excel, trình đọc màn hình, trình duyệt khác.
+AI với model thật, nhiều người thi cùng lúc, hộp thoại chọn file Excel, trình đọc màn hình, trình duyệt khác.
 
 ## Nhật ký
 
-- 2026-12-28: kiểm thử xong, viết kế hoạch và bản bàn giao. Chưa sửa code.
+- 2026-12-28: kiểm thử xong, viết kế hoạch và bản bàn giao.
+- 2026-12-28: làm xong Task 0–22. Lỗi 26 đã tái hiện rồi sửa. Đã xem web ở 375–1536px và các màn chính của desktop ở 1040x680.

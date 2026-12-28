@@ -76,6 +76,9 @@ def execute(actor, args):
 
 
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     args = parser().parse_args(argv)
     try:
         actor = school.authenticate_account(args.role, args.username, getpass("Mật khẩu đăng nhập: "))

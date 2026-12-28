@@ -2,6 +2,8 @@
 
 > **Cho agent thực hiện:** dùng `superpowers:executing-plans` (hoặc `superpowers:subagent-driven-development`) và làm từng Task theo thứ tự. Mỗi bước có ô `- [ ]` để đánh dấu tiến độ.
 
+> **Trạng thái 2026-12-28: đã làm xong Task 0–22** trên nhánh `sua-loi-2026-12`. Kết quả và việc còn lại nằm trong [BAN_GIAO.md](BAN_GIAO.md).
+
 **Mục tiêu:** sửa 25 mục đã báo cáo ngày 2026-12-28 và lỗi số 26 phát hiện khi lập kế hoạch, không làm mất dữ liệu hay đổi kiến trúc.
 
 **Hướng làm:** sửa ở tầng `shared/` trước vì web và desktop dùng chung, rồi mới nối giao diện. Mỗi lỗi có test thất bại trước khi sửa. Thay đổi schema chỉ bổ sung hoặc nới rộng cột, chạy lại nhiều lần được qua `database/migrate_learning.py`.
@@ -41,7 +43,7 @@ Trạng thái: **TH** = đã tái hiện, **ĐC** = mới đọc code.
 | 23 | Trung bình | Lựa chọn quá dài bị cắt cụt, cả chủ đề không mở được | TH | 12 |
 | 24 | Trung bình | Form phản ánh AI khi đang luyện luôn bị từ chối | TH | 21 |
 | 25 | Trung bình | Streamlit hỏi email ở lần chạy đầu | TH | 21 |
-| 26 | Nghiêm trọng | **Mới:** giáo viên "Sao chép câu cũ" để ra đề, nhưng câu gốc vẫn nằm trong kho tự luyện nên học sinh có thể gặp trước đáp án | ĐC | 2 |
+| 26 | Nghiêm trọng | **Mới:** giáo viên "Sao chép câu cũ" để ra đề, nhưng câu gốc vẫn nằm trong kho tự luyện nên học sinh có thể gặp trước đáp án | TH | 2 |
 
 ## Ràng buộc chung
 
@@ -103,11 +105,11 @@ Mỗi Task theo cùng chu trình: viết test → chạy, **phải thất bại 
 
 **File:** `.gitignore`, `shared/__pycache__/db.cpython-314.pyc` (gỡ khỏi git)
 
-- [ ] Hỏi người dùng đồng ý commit. Nếu không, bỏ qua mọi bước commit trong kế hoạch.
-- [ ] `git switch -c sua-loi-2026-12`
-- [ ] `git rm --cached` các file `.pyc` đang được theo dõi (`git ls-files | grep pyc`). `.gitignore` đã có `*.py[cod]`.
-- [ ] Xem `git status`, chắc chắn không có `.env`, khóa API hay dữ liệu học sinh thật.
-- [ ] Commit: `luu moc truoc khi sua loi`. Chạy T-DU. Mong đợi: 70 test đạt.
+- [x] Hỏi người dùng đồng ý commit. Nếu không, bỏ qua mọi bước commit trong kế hoạch.
+- [x] `git switch -c sua-loi-2026-12`
+- [x] `git rm --cached` các file `.pyc` đang được theo dõi (`git ls-files | grep pyc`). `.gitignore` đã có `*.py[cod]`.
+- [x] Xem `git status`, chắc chắn không có `.env`, khóa API hay dữ liệu học sinh thật.
+- [x] Commit: `luu moc truoc khi sua loi`. Chạy T-DU. Mong đợi: 70 test đạt.
 
 ---
 
@@ -121,7 +123,7 @@ Mỗi Task theo cùng chu trình: viết test → chạy, **phải thất bại 
 - `_is_released(assignment, completed_count: int, now: float) -> bool`: đúng khi `now >= closes_at`, hoặc `release_policy == "immediate"` và `completed_count >= max_attempts`.
 - `_public_run(...)` thêm `score: float | None` (có giá trị khi đã nộp và bài là `immediate` hoặc đã công bố) và `attempts_left: int`.
 
-- [ ] Viết test:
+- [x] Viết test:
 
 ```python
 def test_immediate_release_hides_answers_until_attempts_are_used(self):
@@ -147,11 +149,11 @@ def test_after_close_never_exposes_score_early(self):
         self.assertIsNone(learning.submit_run(student_id, run["id"])["score"])
 ```
 
-- [ ] Sửa `_public_run` và `_released_results` để cùng dùng `_is_released`. `_released_results` cần lấy thêm `max_attempts` và số bài đã nộp trong một truy vấn, không truy vấn từng dòng.
-- [ ] `test_learning_attempt_limits_policies_and_concurrent_resume` đang mong lượt 1 trả về `result["score"]`; đổi sang đọc `["score"]` ở cấp ngoài. Không đổi ý nghĩa test.
-- [ ] Trong `render_run`, khi `result is None` và `score` có giá trị, hiện: `Bạn được 6,67 / 10. Đáp án và lời giải mở khi bạn dùng hết lượt hoặc sau {giờ đóng}.` Thêm test giao diện kiểm tra câu này và không có đáp án trong HTML. Các dict giả trong `test_school_ui.py` cần thêm hai khóa mới.
-- [ ] Trong form giao bài, đổi nhãn `immediate` thành `Ngay khi học sinh dùng hết lượt` và ghi chú: `Học sinh nộp sớm có thể chia sẻ đáp án. Với bài kiểm tra, nên chọn Sau giờ đóng bài.`
-- [ ] Commit: `an dap an khi hoc sinh con luot lam`
+- [x] Sửa `_public_run` và `_released_results` để cùng dùng `_is_released`. `_released_results` cần lấy thêm `max_attempts` và số bài đã nộp trong một truy vấn, không truy vấn từng dòng.
+- [x] `test_learning_attempt_limits_policies_and_concurrent_resume` đang mong lượt 1 trả về `result["score"]`; đổi sang đọc `["score"]` ở cấp ngoài. Không đổi ý nghĩa test.
+- [x] Trong `render_run`, khi `result is None` và `score` có giá trị, hiện: `Bạn được 6,67 / 10. Đáp án và lời giải mở khi bạn dùng hết lượt hoặc sau {giờ đóng}.` Thêm test giao diện kiểm tra câu này và không có đáp án trong HTML. Các dict giả trong `test_school_ui.py` cần thêm hai khóa mới.
+- [x] Trong form giao bài, đổi nhãn `immediate` thành `Ngay khi học sinh dùng hết lượt` và ghi chú: `Học sinh nộp sớm có thể chia sẻ đáp án. Với bài kiểm tra, nên chọn Sau giờ đóng bài.`
+- [x] Commit: `an dap an khi hoc sinh con luot lam`
 
 ### Task 2: Câu của bài chưa đóng không xuất hiện khi luyện (lỗi 1, 26)
 
@@ -162,7 +164,7 @@ def test_after_close_never_exposes_score_early(self):
 - `load_questions(subject_id, difficulty, count, exclude_texts=frozenset())`
 - `practice_question_count(subject_id: int, difficulty: str) -> int` trong `learning_repository`
 
-- [ ] Viết test:
+- [x] Viết test:
 
 ```python
 def test_topic_practice_excludes_questions_of_open_assignments(self):
@@ -189,11 +191,11 @@ def test_self_practice_excludes_copied_questions_of_open_assignments(self):
         self.assertEqual(learning.practice_question_count(subject, "EASY"), 3)
 ```
 
-- [ ] Lỗi 26 mới đọc code, nên tái hiện trước khi sửa: tạm bỏ dòng gọi `practice_question_count`, gọi `start_practice(…, 3, 60)` và kiểm tra đề có `Câu hỏi 0`. Ghi kết quả vào bản bàn giao. Nếu đề không có câu đó thì xem lại giả thuyết, chưa sửa.
-- [ ] Trong `start_topic_practice`, loại ID đang mở **trừ** ID có trong kết quả đã công bố cho chính học sinh đó. Lọc rồi mới lấy ngẫu nhiên 5 câu. Hết câu: `Chủ đề này đang được dùng trong bài kiểm tra. Hãy luyện lại sau khi bài đóng.`
-- [ ] `render_practice` dùng `learning.practice_question_count` thay cho `repository.question_count`; sửa chỗ patch trong `tests/test_ui_standardization.py`.
-- [ ] Giới hạn chấp nhận: câu cũ đã bị sửa chữ đáng kể sau khi sao chép sẽ không khớp.
-- [ ] Commit: `khong dua cau dang thi vao phan luyen tap`
+- [x] Lỗi 26 mới đọc code, nên tái hiện trước khi sửa: tạm bỏ dòng gọi `practice_question_count`, gọi `start_practice(…, 3, 60)` và kiểm tra đề có `Câu hỏi 0`. Ghi kết quả vào bản bàn giao. Nếu đề không có câu đó thì xem lại giả thuyết, chưa sửa.
+- [x] Trong `start_topic_practice`, loại ID đang mở **trừ** ID có trong kết quả đã công bố cho chính học sinh đó. Lọc rồi mới lấy ngẫu nhiên 5 câu. Hết câu: `Chủ đề này đang được dùng trong bài kiểm tra. Hãy luyện lại sau khi bài đóng.`
+- [x] `render_practice` dùng `learning.practice_question_count` thay cho `repository.question_count`; sửa chỗ patch trong `tests/test_ui_standardization.py`.
+- [x] Giới hạn chấp nhận: câu cũ đã bị sửa chữ đáng kể sau khi sao chép sẽ không khớp.
+- [x] Commit: `khong dua cau dang thi vao phan luyen tap`
 
 ### Task 3: Hiện câu hỏi và đáp án đúng nguyên văn (lỗi 3)
 
@@ -205,7 +207,7 @@ def test_self_practice_excludes_copied_questions_of_open_assignments(self):
 
 Đã thử cách thêm `\` trên Streamlit 1.57: `2*3*4`, `8*pi*2`, `~~24~~`, `__init__`, `$5 và $10`, `:red[đỏ]`, `:smile:`, `<b>`, `&amp;`, `` `code` `` đều hiện đúng. Địa chỉ web vẫn thành liên kết, chữ không đổi; chấp nhận.
 
-- [ ] Viết test:
+- [x] Viết test:
 
 ```python
 def test_literal_label_escapes_markdown_and_keeps_newlines(self):
@@ -218,10 +220,10 @@ def test_plain_html_escapes_markup(self):
     self.assertEqual(plain_html("<b>2*3</b>", "h2", "plain-text"), '<h2 class="plain-text">&lt;b&gt;2*3&lt;/b&gt;</h2>')
 ```
 
-- [ ] Thêm test AppTest với câu `Tính 2*3*4` và đáp án `8*pi*2`: HTML chứa nguyên văn câu hỏi, `app.radio[0].options` chứa `A 8\*pi\*2`.
-- [ ] Thay ở `learning_ui.py`: tiêu đề câu (`st.markdown("## " + …)`), nhãn radio, lời giải (`st.write`), nguồn, câu chú thích ký hiệu đề gốc, nhãn expander trang Ôn tập. Thay tương tự ở `pages/Lam_Bai_Thi.py:216,224`. Giữ chữ cái A–D ở đầu nhãn vì CSS `::first-letter` dựa vào nó.
-- [ ] Mở trình duyệt, so màn làm bài với màn xem lại cho 5 chuỗi ở trên.
-- [ ] Commit: `hien thi dung nguyen van cau hoi va dap an`
+- [x] Thêm test AppTest với câu `Tính 2*3*4` và đáp án `8*pi*2`: HTML chứa nguyên văn câu hỏi, `app.radio[0].options` chứa `A 8\*pi\*2`.
+- [x] Thay ở `learning_ui.py`: tiêu đề câu (`st.markdown("## " + …)`), nhãn radio, lời giải (`st.write`), nguồn, câu chú thích ký hiệu đề gốc, nhãn expander trang Ôn tập. Thay tương tự ở `pages/Lam_Bai_Thi.py:216,224`. Giữ chữ cái A–D ở đầu nhãn vì CSS `::first-letter` dựa vào nó.
+- [x] Mở trình duyệt, so màn làm bài với màn xem lại cho 5 chuỗi ở trên.
+- [x] Commit: `hien thi dung nguyen van cau hoi va dap an`
 
 ### Task 4: Học sinh thấy điểm chính thức và mọi lượt (lỗi 6)
 
@@ -231,18 +233,18 @@ def test_plain_html_escapes_markup(self):
 - `_official(completed: list[dict], policy: str) -> dict | None`: `best` lấy điểm cao nhất, bằng điểm thì lượt sớm hơn; `latest` lấy lượt cuối. `assignment_report` cũng dùng hàm này.
 - `assignment_attempts(student_id: int, assignment_id: int) -> dict` với `score_policy`, `official_run_id`, `official_score`, `attempts: [{run_id, number, status, submitted_at, score}]`. Điểm là `None` khi học sinh chưa được xem điểm.
 
-- [ ] Viết test: `max_attempts=2`, `best`, `immediate`; lượt 1 đúng hết, lượt 2 bỏ trống. Kiểm tra `official_score == 10`, `[a["score"] for a in attempts] == [10, 0]`, bằng điểm trong `assignment_report`. Lặp với `latest`, mong `0`. Với `after_close` trước giờ đóng, mọi điểm là `None`.
-- [ ] Giao diện: hiện `Điểm chính thức: 10,0 / 10 · lấy điểm cao nhất`, thêm hộp chọn `Xem lượt` mặc định là lượt chính thức. Một lượt thì không hiện hộp chọn.
-- [ ] Commit: `hien diem chinh thuc va tung luot lam`
+- [x] Viết test: `max_attempts=2`, `best`, `immediate`; lượt 1 đúng hết, lượt 2 bỏ trống. Kiểm tra `official_score == 10`, `[a["score"] for a in attempts] == [10, 0]`, bằng điểm trong `assignment_report`. Lặp với `latest`, mong `0`. Với `after_close` trước giờ đóng, mọi điểm là `None`.
+- [x] Giao diện: hiện `Điểm chính thức: 10,0 / 10 · lấy điểm cao nhất`, thêm hộp chọn `Xem lượt` mặc định là lượt chính thức. Một lượt thì không hiện hộp chọn.
+- [x] Commit: `hien diem chinh thuc va tung luot lam`
 
 ### Task 5: Sửa đáp án trong dữ liệu mẫu (lỗi 13)
 
 **File:** `database/tracnghiem_python2.sql:103,155`, `tests/test_exam.py`
 
-- [ ] Viết test đọc file SQL: dòng `Tính cosA?` kết thúc bằng `'B'),`; có `Chữ số hàng chục của số 345 là?`; không còn `Số chục của số 345`.
-- [ ] Sửa khóa câu cosA từ `C` thành `B` vì (36+49−25)/(2·6·7) = 5/7. Đổi lời câu 345, giữ khóa `B` (`4`).
-- [ ] Báo người dùng: database đã nhập seed phải sửa tay hai câu này tại **Ngân hàng câu hỏi → Câu hỏi tự luyện → Sửa câu**.
-- [ ] Commit: `sua dap an sai trong du lieu mau`. Chạy T-DU hết giai đoạn 1.
+- [x] Viết test đọc file SQL: dòng `Tính cosA?` kết thúc bằng `'B'),`; có `Chữ số hàng chục của số 345 là?`; không còn `Số chục của số 345`.
+- [x] Sửa khóa câu cosA từ `C` thành `B` vì (36+49−25)/(2·6·7) = 5/7. Đổi lời câu 345, giữ khóa `B` (`4`).
+- [x] Báo người dùng: database đã nhập seed phải sửa tay hai câu này tại **Ngân hàng câu hỏi → Câu hỏi tự luyện → Sửa câu**.
+- [x] Commit: `sua dap an sai trong du lieu mau`. Chạy T-DU hết giai đoạn 1.
 
 ---
 
@@ -254,10 +256,10 @@ def test_plain_html_escapes_markup(self):
 
 **Tạo ra:** `save_submission_in_transaction(cursor, result, student_id, allow_missing=False)`. Khi `True`: chỉ ghi `attempt_details` cho câu còn tồn tại; nếu môn đã bị xóa thì không ghi `quiz_attempts` và trả nguyên `result`. Chỉ `_finish` truyền `True`.
 
-- [ ] Viết test: hai học sinh tự luyện 3 câu; `DELETE` một câu của học sinh 1; tới hạn thì `expire_due_sessions() == 2`, cả hai có điểm và lịch sử. Test thứ hai: xóa môn học khi đang làm, `submit_run` vẫn trả `result`. Test thứ ba: patch `_finish` ném `ValueError` cho một bài, bài còn lại vẫn được nộp.
-- [ ] `expire_due_sessions` bắt `IntegrityError, DataError, ValueError, KeyError, TypeError, school.AccessDenied` theo từng bài, ghi log `run_id` rồi đi tiếp. Lỗi mất kết nối vẫn ném ra để worker báo.
-- [ ] `test_failed_detail_insert_rolls_back_whole_attempt` phải giữ nguyên và vẫn đạt.
-- [ ] Commit: `mot bai loi khong chan viec tu nop`
+- [x] Viết test: hai học sinh tự luyện 3 câu; `DELETE` một câu của học sinh 1; tới hạn thì `expire_due_sessions() == 2`, cả hai có điểm và lịch sử. Test thứ hai: xóa môn học khi đang làm, `submit_run` vẫn trả `result`. Test thứ ba: patch `_finish` ném `ValueError` cho một bài, bài còn lại vẫn được nộp.
+- [x] `expire_due_sessions` bắt `IntegrityError, DataError, ValueError, KeyError, TypeError, school.AccessDenied` theo từng bài, ghi log `run_id` rồi đi tiếp. Lỗi mất kết nối vẫn ném ra để worker báo.
+- [x] `test_failed_detail_insert_rolls_back_whole_attempt` phải giữ nguyên và vẫn đạt.
+- [x] Commit: `mot bai loi khong chan viec tu nop`
 
 ### Task 7: Đổi và đặt lại mật khẩu (lỗi 5, 8)
 
@@ -270,11 +272,11 @@ def test_plain_html_escapes_markup(self):
 
 Cả ba dùng `hash_password` (tối thiểu 6 ký tự). Sai mật khẩu hiện tại: `ValueError("Mật khẩu hiện tại không đúng.")`. Mới trùng cũ: `ValueError("Mật khẩu mới cần khác mật khẩu hiện tại.")`.
 
-- [ ] Viết test: đổi xong thì mật khẩu cũ trả `None`, mật khẩu mới đăng nhập được; sai mật khẩu hiện tại thì không đổi gì; giáo viên gọi `reset_teacher_password` bị `AccessDenied`.
-- [ ] Desktop: nút **Đổi mật khẩu** cạnh Đăng xuất cho cả hai vai trò; nút **Đặt lại mật khẩu** ở màn Giáo viên. Form có ô nhập lại mật khẩu.
-- [ ] Desktop: nếu vừa đăng nhập admin bằng `123456`, mở form đổi mật khẩu và chưa cho vào chức năng khác cho tới khi đổi xong. Hủy form thì đăng xuất.
-- [ ] Web: thêm liên kết **Đổi mật khẩu** ở khu tài khoản trong menu trái. Không đặt trong `home_nav`, vì CSS tô mục đang chọn theo vị trí.
-- [ ] Commit: `them doi va dat lai mat khau`
+- [x] Viết test: đổi xong thì mật khẩu cũ trả `None`, mật khẩu mới đăng nhập được; sai mật khẩu hiện tại thì không đổi gì; giáo viên gọi `reset_teacher_password` bị `AccessDenied`.
+- [x] Desktop: nút **Đổi mật khẩu** cạnh Đăng xuất cho cả hai vai trò; nút **Đặt lại mật khẩu** ở màn Giáo viên. Form có ô nhập lại mật khẩu.
+- [x] Desktop: nếu vừa đăng nhập admin bằng `123456`, mở form đổi mật khẩu và chưa cho vào chức năng khác cho tới khi đổi xong. Hủy form thì đăng xuất.
+- [x] Web: thêm liên kết **Đổi mật khẩu** ở khu tài khoản trong menu trái. Không đặt trong `home_nav`, vì CSS tô mục đang chọn theo vị trí.
+- [x] Commit: `them doi va dat lai mat khau`
 
 ### Task 8: Giới hạn nhập sai mật khẩu (lỗi 7)
 
@@ -284,11 +286,11 @@ Cả ba dùng `hash_password` (tối thiểu 6 ký tự). Sai mật khẩu hiệ
 
 **Tạo ra:** `LoginLocked(ValueError)`; hằng `MAX_FAILURES=10`, `WINDOW_SECONDS=300`, `LOCK_SECONDS=120`; `check(cursor, role, username)`, `record_failure(cursor, role, username)`, `clear(cursor, role, username)`. Tên đăng nhập được `strip().lower()[:50]`.
 
-- [ ] Viết test với `patch("shared.login_guard.time.time")`: sai 10 lần thì lần 11 ném `LoginLocked` dù đúng mật khẩu; sau 121 giây đăng nhập được; sai 9 lần rồi đúng thì bộ đếm về 0; tài khoản khác không bị ảnh hưởng; tên không tồn tại cũng bị khóa giống hệt.
-- [ ] `authenticate` trả `None` theo đường bình thường để lần sai được commit. Đừng ném lỗi sau khi ghi, vì `transaction()` sẽ rollback.
-- [ ] Thông báo: `Bạn đã nhập sai quá nhiều lần. Thử lại sau 2 phút.` `app.py` phải bắt `ValueError`. Đặt lại mật khẩu (Task 7 và `save_student`) cũng gọi `clear`.
-- [ ] Ghi vào README: bản này **bắt buộc chạy migration** trước khi đăng nhập.
-- [ ] Commit: `gioi han so lan nhap sai mat khau`
+- [x] Viết test với `patch("shared.login_guard.time.time")`: sai 10 lần thì lần 11 ném `LoginLocked` dù đúng mật khẩu; sau 121 giây đăng nhập được; sai 9 lần rồi đúng thì bộ đếm về 0; tài khoản khác không bị ảnh hưởng; tên không tồn tại cũng bị khóa giống hệt.
+- [x] `authenticate` trả `None` theo đường bình thường để lần sai được commit. Đừng ném lỗi sau khi ghi, vì `transaction()` sẽ rollback.
+- [x] Thông báo: `Bạn đã nhập sai quá nhiều lần. Thử lại sau 2 phút.` `app.py` phải bắt `ValueError`. Đặt lại mật khẩu (Task 7 và `save_student`) cũng gọi `clear`.
+- [x] Ghi vào README: bản này **bắt buộc chạy migration** trước khi đăng nhập.
+- [x] Commit: `gioi han so lan nhap sai mat khau`
 
 ### Task 9: Form desktop không tự đổi hay mất dữ liệu (lỗi 9, 10)
 
@@ -296,30 +298,30 @@ Cả ba dùng `hash_password` (tối thiểu 6 ký tự). Sai mật khẩu hiệ
 
 **Tạo ra:** `Form.dirty() -> bool`, `Form.request_close() -> None`
 
-- [ ] Viết test trong tiến trình con, cửa sổ `withdraw()`, dùng `event_generate`: `<MouseWheel>` trên `Choice` không đổi `value()`; form mới có `dirty() is False`, sửa một ô thành `True`; với `messagebox.askyesno` patch trả `False` thì `request_close()` giữ form, trả `True` thì đóng.
-- [ ] `Choice` bind `<MouseWheel>`: cuộn `canvas` của Form cha nếu có rồi trả `'break'`. Danh sách đang xổ xuống vẫn cuộn bình thường.
-- [ ] `Form.field` lưu giá trị ban đầu từng ô. `dirty()` so sánh, và coi `Choice` trống là một giá trị chứ không để ném lỗi. Esc, nút Hủy và nút X đều gọi `request_close()`. Câu hỏi: `Bỏ nội dung đang soạn?`
-- [ ] Lưu thành công vẫn gọi `destroy()` trực tiếp, không hỏi.
-- [ ] Commit: `form khong tu doi dap an va khong mat noi dung`
+- [x] Viết test trong tiến trình con, cửa sổ `withdraw()`, dùng `event_generate`: `<MouseWheel>` trên `Choice` không đổi `value()`; form mới có `dirty() is False`, sửa một ô thành `True`; với `messagebox.askyesno` patch trả `False` thì `request_close()` giữ form, trả `True` thì đóng.
+- [x] `Choice` bind `<MouseWheel>`: cuộn `canvas` của Form cha nếu có rồi trả `'break'`. Danh sách đang xổ xuống vẫn cuộn bình thường.
+- [x] `Form.field` lưu giá trị ban đầu từng ô. `dirty()` so sánh, và coi `Choice` trống là một giá trị chứ không để ném lỗi. Esc, nút Hủy và nút X đều gọi `request_close()`. Câu hỏi: `Bỏ nội dung đang soạn?`
+- [x] Lưu thành công vẫn gọi `destroy()` trực tiếp, không hỏi.
+- [x] Commit: `form khong tu doi dap an va khong mat noi dung`
 
 ### Task 10: Sửa bảng số câu (lỗi 14)
 
 **File:** `web_app/learning_ui.py` (`matrix`), `web_app/exam/exam.css`, `tests/test_school_ui.py`
 
-- [ ] Viết test: HTML có `class="legend"`; nút câu 7 có nhãn `7` cả khi đã trả lời.
-- [ ] Bọc nội dung `matrix()` trong `st.container(key=f"matrix_{prefix}")` để CSS `st-key-matrix_` áp dụng. Bỏ biểu tượng ✓ khỏi nút; câu đã trả lời dùng nền xanh, câu đang xem có viền, trạng thái đọc được qua `help`. Dùng lại chú thích ở `pages/Lam_Bai_Thi.py:50`.
-- [ ] Mở trình duyệt với đề 100 câu ở 375, 768 và 1366px: 5 ô mỗi hàng, số `100` không xuống dòng, không cuộn ngang.
-- [ ] Commit: `sua bang so cau hoi`
+- [x] Viết test: HTML có `class="legend"`; nút câu 7 có nhãn `7` cả khi đã trả lời.
+- [x] Bọc nội dung `matrix()` trong `st.container(key=f"matrix_{prefix}")` để CSS `st-key-matrix_` áp dụng. Bỏ biểu tượng ✓ khỏi nút; câu đã trả lời dùng nền xanh, câu đang xem có viền, trạng thái đọc được qua `help`. Dùng lại chú thích ở `pages/Lam_Bai_Thi.py:50`.
+- [x] Mở trình duyệt với đề 100 câu ở 375, 768 và 1366px: 5 ô mỗi hàng, số `100` không xuống dòng, không cuộn ngang.
+- [x] Commit: `sua bang so cau hoi`
 
 ### Task 11: Luồng và trang kết quả tự luyện (lỗi 15, 20)
 
 **File:** `web_app/learning_ui.py` (`render_practice`, `result_answers`), `web_app/home_ui.py` (`score_text`), test
 
-- [ ] Viết test: `practice_run_id` trỏ bài đã nộp, URL không có `run` thì hiện màn chọn đề; URL có `run` thì hiện kết quả; `score_text(6.67) == "6,67 / 10"`, ba kết quả cũ giữ nguyên.
-- [ ] Khi đang làm bài, ghi `st.query_params["run"]` để sau khi nộp vẫn ở trang kết quả. Chỉ mở bài đã nộp khi ID đến từ URL.
-- [ ] Trang kết quả dùng `school_layout(active="exam")` và `heading("Kết quả tự luyện", …)` thay cho `navigation` + `st.title`. Sửa `test_resumed_practice_keeps_result_destination_after_submit_rerun` theo bố cục mới, giữ ý kiểm tra "vẫn ở trang kết quả sau khi nộp".
-- [ ] `score_text` hiện 1–2 chữ số thập phân; `result_answers` dùng hàm này thay cho `str(score)`.
-- [ ] Commit: `sua luong ket qua tu luyen va dinh dang diem`. Chạy T-DU hết giai đoạn 2.
+- [x] Viết test: `practice_run_id` trỏ bài đã nộp, URL không có `run` thì hiện màn chọn đề; URL có `run` thì hiện kết quả; `score_text(6.67) == "6,67 / 10"`, ba kết quả cũ giữ nguyên.
+- [x] Khi đang làm bài, ghi `st.query_params["run"]` để sau khi nộp vẫn ở trang kết quả. Chỉ mở bài đã nộp khi ID đến từ URL.
+- [x] Trang kết quả dùng `school_layout(active="exam")` và `heading("Kết quả tự luyện", …)` thay cho `navigation` + `st.title`. Sửa `test_resumed_practice_keeps_result_destination_after_submit_rerun` theo bố cục mới, giữ ý kiểm tra "vẫn ở trang kết quả sau khi nộp".
+- [x] `score_text` hiện 1–2 chữ số thập phân; `result_answers` dùng hàm này thay cho `str(score)`.
+- [x] Commit: `sua luong ket qua tu luyen va dinh dang diem`. Chạy T-DU hết giai đoạn 2.
 
 ---
 
@@ -329,10 +331,10 @@ Cả ba dùng `hash_password` (tối thiểu 6 ký tự). Sai mật khẩu hiệ
 
 **File:** `shared/db.py`, `database/learning_schema.sql`, `database/migrate_learning.py`, test
 
-- [ ] Viết test: tạo câu có 4 lựa chọn khác nhau, mỗi lựa chọn khoảng 4990 emoji; `bank_questions` đọc lại đúng nguyên văn.
-- [ ] `options_json` thành `LONGTEXT NOT NULL`. Với bảng đã có, migration kiểm tra `information_schema.columns` rồi mới `ALTER`.
-- [ ] `DB_CONFIG` thêm `"sql_mode": "STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION"`. Chạy T-DU để tìm chỗ đang dựa vào chế độ lỏng.
-- [ ] Commit: `chan mysql cat cut noi dung`
+- [x] Viết test: tạo câu có 4 lựa chọn khác nhau, mỗi lựa chọn khoảng 4990 emoji; `bank_questions` đọc lại đúng nguyên văn.
+- [x] `options_json` thành `LONGTEXT NOT NULL`. Với bảng đã có, migration kiểm tra `information_schema.columns` rồi mới `ALTER`.
+- [x] `DB_CONFIG` thêm `"sql_mode": "STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION"`. Chạy T-DU để tìm chỗ đang dựa vào chế độ lỏng.
+- [x] Commit: `chan mysql cat cut noi dung`
 
 ### Task 13: Nhập liệu và thông báo lỗi (lỗi 12, 21, 22)
 
@@ -340,12 +342,12 @@ Cả ba dùng `hash_password` (tối thiểu 6 ký tự). Sai mật khẩu hiệ
 
 **Tạo ra:** `DesktopService.import_legacy(data: bytes) -> dict` với `created: int`, `skipped: int`, `subjects: dict[str, int]`. Trước đây trả `int`; sửa test cũ và nơi gọi.
 
-- [ ] Viết test: đáp án `0` được nhận; ô trống báo `Dòng 3: …`; `easy` được nhận; mã môn không tồn tại báo `Dòng 2: không có môn học mã 999.`; tệp rỗng báo `Tệp chưa có dữ liệu.`; ô ngày tháng hoặc đúng/sai báo cần định dạng Text; nhập lại cùng tệp cho `created == 0`; 4 đáp án giống nhau bị từ chối; lựa chọn lưu xuống đã bỏ khoảng trắng thừa.
-- [ ] Câu trùng khi giống hệt môn, mức độ, nội dung và 4 lựa chọn. Bỏ qua và báo số lượng.
-- [ ] `_question_values` từ chối lựa chọn trùng nhau (so nguyên văn sau `strip`, vẫn cho `A` và `a`): `Bốn lựa chọn cần khác nhau.`
-- [ ] `test_desktop_legacy_excel_is_atomic…` đang mong `IntegrityError` cho mã môn sai; đổi thành `ValueError`, vẫn kiểm tra không ghi dòng nào.
-- [ ] Desktop: năm học không phải số báo `Năm bắt đầu cần là số, ví dụ 2026.`; `LookupError` hiện đúng nội dung. Sau khi nhập: `Đã nhập 12 câu (Toán học: 12), bỏ qua 3 câu trùng.`
-- [ ] Commit: `sua nhap excel va thong bao loi`
+- [x] Viết test: đáp án `0` được nhận; ô trống báo `Dòng 3: …`; `easy` được nhận; mã môn không tồn tại báo `Dòng 2: không có môn học mã 999.`; tệp rỗng báo `Tệp chưa có dữ liệu.`; ô ngày tháng hoặc đúng/sai báo cần định dạng Text; nhập lại cùng tệp cho `created == 0`; 4 đáp án giống nhau bị từ chối; lựa chọn lưu xuống đã bỏ khoảng trắng thừa.
+- [x] Câu trùng khi giống hệt môn, mức độ, nội dung và 4 lựa chọn. Bỏ qua và báo số lượng.
+- [x] `_question_values` từ chối lựa chọn trùng nhau (so nguyên văn sau `strip`, vẫn cho `A` và `a`): `Bốn lựa chọn cần khác nhau.`
+- [x] `test_desktop_legacy_excel_is_atomic…` đang mong `IntegrityError` cho mã môn sai; đổi thành `ValueError`, vẫn kiểm tra không ghi dòng nào.
+- [x] Desktop: năm học không phải số báo `Năm bắt đầu cần là số, ví dụ 2026.`; `LookupError` hiện đúng nội dung. Sau khi nhập: `Đã nhập 12 câu (Toán học: 12), bỏ qua 3 câu trùng.`
+- [x] Commit: `sua nhap excel va thong bao loi`
 
 ### Task 14: Gỡ và chuyển lớp (lỗi 8)
 
@@ -355,10 +357,10 @@ Cả ba dùng `hash_password` (tối thiểu 6 ký tự). Sai mật khẩu hiệ
 - `unenroll_student(actor, class_id: int, student_id: int) -> None`: từ chối bằng `SchoolConflict` nếu học sinh đã có bài làm của lớp.
 - `transfer_student(actor, student_id: int, from_class_id: int, to_class_id: int) -> None`: cùng năm học; từ chối nếu đang làm dở bài được giao.
 
-- [ ] Viết test cho hai hàm, gồm sai quyền, khác năm học và đang làm dở.
-- [ ] `assignment_report` thêm học sinh đã có bài làm nhưng không còn trong lớp, `class_name = "Đã chuyển lớp"`, để giáo viên không mất điểm.
-- [ ] Desktop: nút **Gỡ khỏi lớp** và **Chuyển lớp** (chỉ admin). Hộp xác nhận nói rõ học sinh sẽ không còn thấy bài của lớp cũ.
-- [ ] Commit: `them go va chuyen lop`
+- [x] Viết test cho hai hàm, gồm sai quyền, khác năm học và đang làm dở.
+- [x] `assignment_report` thêm học sinh đã có bài làm nhưng không còn trong lớp, `class_name = "Đã chuyển lớp"`, để giáo viên không mất điểm.
+- [x] Desktop: nút **Gỡ khỏi lớp** và **Chuyển lớp** (chỉ admin). Hộp xác nhận nói rõ học sinh sẽ không còn thấy bài của lớp cũ.
+- [x] Commit: `them go va chuyen lop`
 
 ### Task 15: Gia hạn, đóng sớm, hủy bài giao (lỗi 8)
 
@@ -369,11 +371,11 @@ Cả ba dùng `hash_password` (tối thiểu 6 ký tự). Sai mật khẩu hiệ
 - `close_assignment(actor, assignment_id: int) -> int`: trả số bài đang làm được nộp. Chỉ khi bài đã mở và chưa đóng.
 - `cancel_assignment(actor, assignment_id: int) -> None`: chỉ khi chưa có bài làm nào.
 
-- [ ] Viết test cho từng quy tắc. Với đóng sớm: học sinh đã lưu 1/2 câu đúng nhận 5.0 và không bắt đầu lượt mới được. Giáo viên khác bị `AccessDenied`.
-- [ ] `close_assignment` làm hai bước như `expire_due_sessions`: transaction 1 khóa bài giao và đặt `closes_at = now`; sau đó mỗi bài làm một transaction, khóa học sinh rồi `_finish`. `start_assignment` đọc bài giao bằng `LOCK IN SHARE MODE` để không lọt lượt mới.
-- [ ] Lượt đang làm dở giữ hạn nộp cũ khi gia hạn. Ghi điều này trong hộp xác nhận.
-- [ ] Desktop: ba nút ở màn Bài đã giao, đều có xác nhận. Đóng sớm phải cảnh báo đáp án sẽ được công bố.
-- [ ] Commit: `them gia han dong som va huy bai giao`
+- [x] Viết test cho từng quy tắc. Với đóng sớm: học sinh đã lưu 1/2 câu đúng nhận 5.0 và không bắt đầu lượt mới được. Giáo viên khác bị `AccessDenied`.
+- [x] `close_assignment` làm hai bước như `expire_due_sessions`: transaction 1 khóa bài giao và đặt `closes_at = now`; sau đó mỗi bài làm một transaction, khóa học sinh rồi `_finish`. `start_assignment` đọc bài giao bằng `LOCK IN SHARE MODE` để không lọt lượt mới.
+- [x] Lượt đang làm dở giữ hạn nộp cũ khi gia hạn. Ghi điều này trong hộp xác nhận.
+- [x] Desktop: ba nút ở màn Bài đã giao, đều có xác nhận. Đóng sớm phải cảnh báo đáp án sẽ được công bố.
+- [x] Commit: `them gia han dong som va huy bai giao`
 
 ### Task 16: Xóa dữ liệu chưa dùng (lỗi 8)
 
@@ -389,18 +391,18 @@ Cả ba dùng `hash_password` (tối thiểu 6 ký tự). Sai mật khẩu hiệ
 | Lớp | Không có học sinh, phân công hay bài giao |
 | Môn | Không có câu hỏi (cả hai kho), chủ đề, phân công, bài giao, bài làm |
 
-- [ ] Viết test: mỗi hàm xóa được khi trống và báo `SchoolConflict` khi còn dữ liệu, dữ liệu liên quan còn nguyên.
-- [ ] **Phải tự đếm trước khi xóa môn hoặc câu cũ.** Khóa ngoại của `questions`, `quiz_attempts` và `attempt_details` là `ON DELETE CASCADE`, nên MySQL sẽ âm thầm xóa cả lịch sử.
-- [ ] Commit: `them xoa du lieu chua dung`
+- [x] Viết test: mỗi hàm xóa được khi trống và báo `SchoolConflict` khi còn dữ liệu, dữ liệu liên quan còn nguyên.
+- [x] **Phải tự đếm trước khi xóa môn hoặc câu cũ.** Khóa ngoại của `questions`, `quiz_attempts` và `attempt_details` là `ON DELETE CASCADE`, nên MySQL sẽ âm thầm xóa cả lịch sử.
+- [x] Commit: `them xoa du lieu chua dung`
 
 ### Task 17: Giao bài nhiều chủ đề và mức độ (lỗi 19)
 
 **File:** `shared/learning_repository.py` (`publish_assignment`), schema và migration, `admin_app/ui/desktop.py`, test
 
-- [ ] Viết test: giao 2 chủ đề, có dễ và khó, thành công và lưu `difficulty = 'MIXED'`; khác môn hoặc khác khối vẫn bị từ chối.
-- [ ] Mở rộng `school_assignments.difficulty` thêm `'MIXED'`, kiểm tra trước khi `ALTER`. Đề một mức độ vẫn lưu mức độ đó. Web đã hiện `Tổng hợp` cho giá trị lạ.
-- [ ] Desktop: chọn nhiều chủ đề, thêm `Tất cả mức độ`; dòng câu hỏi ghi `#12 · Khó · Tên chủ đề · Nội dung`.
-- [ ] Commit: `giao bai nhieu chu de va muc do`. Chạy T-DU hết giai đoạn 3.
+- [x] Viết test: giao 2 chủ đề, có dễ và khó, thành công và lưu `difficulty = 'MIXED'`; khác môn hoặc khác khối vẫn bị từ chối.
+- [x] Mở rộng `school_assignments.difficulty` thêm `'MIXED'`, kiểm tra trước khi `ALTER`. Đề một mức độ vẫn lưu mức độ đó. Web đã hiện `Tổng hợp` cho giá trị lạ.
+- [x] Desktop: chọn nhiều chủ đề, thêm `Tất cả mức độ`; dòng câu hỏi ghi `#12 · Khó · Tên chủ đề · Nội dung`.
+- [x] Commit: `giao bai nhieu chu de va muc do`. Chạy T-DU hết giai đoạn 3.
 
 ---
 
@@ -412,19 +414,19 @@ Cả ba dùng `hash_password` (tối thiểu 6 ký tự). Sai mật khẩu hiệ
 
 **Tạo ra:** `student_assignments` trả thêm `state`: `active`, `todo`, `upcoming`, `done`, `missed`. `home_work(student_id: int) -> dict` với `active_practice: bool`, `active: list`, `todo: list`, sắp theo giờ đóng gần nhất.
 
-- [ ] Viết test cho 5 trạng thái, và test trang chủ: có bài thì hiện tên, hạn, nút vào bài; schema chưa có thì trang chủ vẫn chạy và ẩn khu này.
-- [ ] Nhãn: Đang làm, Chưa làm, Sắp mở, Đã nộp, Đã quá hạn. Đặt trạng thái ở đầu dòng trong hộp chọn bài.
-- [ ] Đổi câu trống thành `Bạn chưa hoàn thành bài tự luyện nào.`
-- [ ] Commit: `bao bai duoc giao tren trang chu`
+- [x] Viết test cho 5 trạng thái, và test trang chủ: có bài thì hiện tên, hạn, nút vào bài; schema chưa có thì trang chủ vẫn chạy và ẩn khu này.
+- [x] Nhãn: Đang làm, Chưa làm, Sắp mở, Đã nộp, Đã quá hạn. Đặt trạng thái ở đầu dòng trong hộp chọn bài.
+- [x] Đổi câu trống thành `Bạn chưa hoàn thành bài tự luyện nào.`
+- [x] Commit: `bao bai duoc giao tren trang chu`
 
 ### Task 19: Phân trang Ôn tập và Lịch sử (lỗi 17)
 
 **File:** `web_app/learning_ui.py` (`render_study`), `web_app/history_ui.py` (`render_history`), `shared/learning_repository.py` (`study_items`), test
 
-- [ ] Viết test: cùng một câu sai ở 3 bài chỉ hiện một lần, lấy lần gần nhất, kèm `times: 3`; 45 câu thành 3 trang; đổi bộ lọc thì về trang 1.
-- [ ] Gộp theo `(topic_id, question_id)`; câu tự luyện cũ có `topic_id` là `None`. Mỗi trang 20 mục.
-- [ ] Thử 1.200 câu trong trình duyệt: trang đầu chỉ có 20 khung.
-- [ ] Commit: `phan trang on tap va lich su`
+- [x] Viết test: cùng một câu sai ở 3 bài chỉ hiện một lần, lấy lần gần nhất, kèm `times: 3`; 45 câu thành 3 trang; đổi bộ lọc thì về trang 1.
+- [x] Gộp theo `(topic_id, question_id)`; câu tự luyện cũ có `topic_id` là `None`. Mỗi trang 20 mục.
+- [x] Thử 1.200 câu trong trình duyệt: trang đầu chỉ có 20 khung.
+- [x] Commit: `phan trang on tap va lich su`
 
 ### Task 20: F5 không đăng xuất (lỗi 11)
 
@@ -436,31 +438,31 @@ Cả ba dùng `hash_password` (tối thiểu 6 ký tự). Sai mật khẩu hiệ
 
 Đã thử trên Streamlit 1.57: `st.html(..., unsafe_allow_javascript=True)` đặt được cookie và `st.context.cookies` đọc lại được sau F5.
 
-- [ ] Viết test: khôi phục đúng học sinh; hết hạn, đã thu hồi hoặc token lạ trả `None`; database chỉ chứa SHA-256; đổi mật khẩu thì mọi phiên mất hiệu lực.
-- [ ] Token: `secrets.token_urlsafe(32)`. Cookie `tn_session`, `path=/; SameSite=Strict`, không đặt hạn, thêm `Secure` khi chạy HTTPS. Không ghi token vào URL hay log.
-- [ ] `require_student()` và `app.py` khôi phục khi `session_state` trống. Đăng xuất thu hồi token trong database trước, vì `st.context.cookies` còn giữ giá trị cũ tới lần tải trang sau.
-- [ ] Giới hạn chấp nhận: cookie đặt bằng JavaScript nên không phải `HttpOnly`. Không được đưa HTML chưa escape lên trang.
-- [ ] Trình duyệt: F5 giữa bài thi quay lại đúng câu; đăng xuất rồi F5 vẫn ở màn đăng nhập.
-- [ ] Commit: `giu dang nhap khi tai lai trang`
+- [x] Viết test: khôi phục đúng học sinh; hết hạn, đã thu hồi hoặc token lạ trả `None`; database chỉ chứa SHA-256; đổi mật khẩu thì mọi phiên mất hiệu lực.
+- [x] Token: `secrets.token_urlsafe(32)`. Cookie `tn_session`, `path=/; SameSite=Strict`, không đặt hạn, thêm `Secure` khi chạy HTTPS. Không ghi token vào URL hay log.
+- [x] `require_student()` và `app.py` khôi phục khi `session_state` trống. Đăng xuất thu hồi token trong database trước, vì `st.context.cookies` còn giữ giá trị cũ tới lần tải trang sau.
+- [x] Giới hạn chấp nhận: cookie đặt bằng JavaScript nên không phải `HttpOnly`. Không được đưa HTML chưa escape lên trang.
+- [x] Trình duyệt: F5 giữa bài thi quay lại đúng câu; đăng xuất rồi F5 vẫn ở màn đăng nhập.
+- [x] Commit: `giu dang nhap khi tai lai trang`
 
 ### Task 21: Các lỗi nhỏ còn lại (lỗi 18, 24, 25)
 
 **File:** `web_app/home.css`, `web_app/learning_ui.py` (`ai_controls`), `.streamlit/config.toml` ở cả hai thư mục, test
 
-- [ ] CSS: từ 768px trở lên, chữ menu không bị cắt. Kiểm tra ở 768, 1024, 1211, 1366 và 1536px.
-- [ ] Ẩn form phản ánh khi `mode == "hint"`. Bắt lỗi khi gửi phản ánh rỗng hoặc mất kết nối và báo ngay tại form.
-- [ ] Thêm `[server] showEmailPrompt = false` và `[browser] gatherUsageStats = false`. Giữ tự mở trình duyệt, không dùng `headless`.
-- [ ] Commit: `sua menu phan anh ai va cau hinh streamlit`
+- [x] CSS: từ 768px trở lên, chữ menu không bị cắt. Kiểm tra ở 768, 1024, 1211, 1366 và 1536px.
+- [x] Ẩn form phản ánh khi `mode == "hint"`. Bắt lỗi khi gửi phản ánh rỗng hoặc mất kết nối và báo ngay tại form.
+- [x] Thêm `[server] showEmailPrompt = false` và `[browser] gatherUsageStats = false`. Giữ tự mở trình duyệt, không dùng `headless`.
+- [x] Commit: `sua menu phan anh ai va cau hinh streamlit`
 
 ### Task 22: Dọn code và nghiệm thu
 
 **File:** `admin_app/utils/excel_handler.py`, `admin_app/ui/question_ui.py`, `requirements.txt`, `README.md`, `../PRODUCT.md`, `../ROADMAP.md`
 
-- [ ] Xem nội dung và tìm nơi dùng trước khi xóa `excel_handler.py`, `question_ui.py`, `fetch_data`, `execute_query`. Bỏ `pandas` nếu không còn ai dùng. Hỏi người dùng nếu file có gì chưa rõ.
-- [ ] Ghim phiên bản đã kiểm thử: streamlit 1.57.0, openpyxl 3.1.5, mysql-connector-python 9.7.0, bcrypt 5.0.0, openai 2.54.0.
-- [ ] Cập nhật README, PRODUCT, ROADMAP theo hành vi mới, nhất là bước migration bắt buộc.
-- [ ] Chạy T-DU. Chạy thử trên database trống: nhập seed → migration hai lần → admin bị bắt đổi mật khẩu → tạo lớp, giáo viên, học sinh → giao bài → làm bài, F5, nộp → xem báo cáo.
-- [ ] Commit: `don code va cap nhat tai lieu`
+- [x] Xem nội dung và tìm nơi dùng trước khi xóa `excel_handler.py`, `question_ui.py`, `fetch_data`, `execute_query`. Bỏ `pandas` nếu không còn ai dùng. Hỏi người dùng nếu file có gì chưa rõ.
+- [x] Ghim phiên bản đã kiểm thử: streamlit 1.57.0, openpyxl 3.1.5, mysql-connector-python 9.7.0, bcrypt 5.0.0, openai 2.54.0.
+- [x] Cập nhật README, PRODUCT, ROADMAP theo hành vi mới, nhất là bước migration bắt buộc.
+- [x] Chạy T-DU. Chạy thử trên database trống: nhập seed → migration hai lần → admin bị bắt đổi mật khẩu → tạo lớp, giáo viên, học sinh → giao bài → làm bài, F5, nộp → xem báo cáo.
+- [x] Commit: `don code va cap nhat tai lieu`
 
 ## Chưa làm trong kế hoạch này
 

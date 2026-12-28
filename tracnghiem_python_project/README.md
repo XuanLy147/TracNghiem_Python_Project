@@ -34,7 +34,7 @@ $env:DB_PASSWORD = ''
 python database/migrate_learning.py
 ```
 
-Migration bổ sung gọi các bước web/nhà trường/học tập, không tạo tài khoản đặc quyền hoặc dữ liệu minh họa, có thể chạy lại. Lượt sửa kiến trúc này không thay đổi schema. Các migration chưa được áp dụng vào database ứng dụng thật trong các lượt phát triển; thử nghiệm dùng database riêng.
+Migration bổ sung gọi các bước web/nhà trường/học tập, không tạo tài khoản đặc quyền hoặc dữ liệu minh họa, có thể chạy lại. Các migration chưa được áp dụng vào database ứng dụng thật trong các lượt phát triển; thử nghiệm dùng database riêng.
 
 ## Chạy quản trị local
 
@@ -48,17 +48,18 @@ Chọn vai trò Quản trị hoặc Giáo viên. Quản trị dùng tài khoản
 
 App local có:
 
-- Học sinh: tìm/thêm/sửa tài khoản, giữ mật khẩu nếu để trống khi sửa; chỉ xóa tài khoản chưa có ghi danh/bài làm để bảo toàn lịch sử.
-- Năm học, lớp 6–12, danh sách lớp, xếp học sinh và phân công lớp/môn; tạo/khóa/mở khóa giáo viên.
+- Học sinh: tìm/thêm/sửa tài khoản, giữ mật khẩu nếu để trống khi sửa; chỉ xóa tài khoản chưa có ghi danh/bài làm để bảo toàn lịch sử. Đặt mật khẩu mới cũng mở khóa đăng nhập và kết thúc mọi phiên web của học sinh đó.
+- Tài khoản: mọi người tự đổi mật khẩu; quản trị đặt lại mật khẩu giáo viên. Sai mật khẩu nhiều lần thì tài khoản tạm khóa vài phút.
+- Năm học, lớp 6–12, danh sách lớp, xếp học sinh và phân công lớp/môn; tạo/khóa/mở khóa giáo viên. Chuyển lớp trong cùng năm học giữ điểm cũ trong báo cáo của lớp cũ; chỉ gỡ khỏi lớp được khi chưa có bài làm. Lớp, môn, chủ đề chỉ xóa được khi chưa dùng.
 - Excel học sinh: mẫu `username`, `full_name`, `password`, xem trước từng dòng, ẩn mật khẩu, kiểm tra lại và ghi nguyên giao dịch. Tài khoản hiện có giữ mật khẩu; tên phải khớp. Tối đa100 dòng, file5MB, không dùng công thức.
 - Ngân hàng môn/khối/chương/chủ đề: soạn/sửa/duyệt và phiên bản; chỉ câu đã duyệt được giao. Sao chép câu cũ phải chọn rõ chủ đề và bổ sung lời giải, không tự đoán khối.
 - Ngân hàng tự luyện cũ: thêm/sửa và nhập Excel qua **Ngân hàng câu hỏi → Câu hỏi tự luyện / Excel**. Mẫu cũ gồm `subject_id`, `difficulty_level`, `question_content`, `option_a` đến `option_d`, `correct_option`. Tối đa100 câu/lần, ghi toàn bộ hoặc rollback; nhập vào ngân hàng cũ, chưa tự phân loại chương/khối.
-- Giao bài: lớp cùng năm/khối, câu đã duyệt, lịch mở/đóng theo giờ Việt Nam, 1–180 phút, 1–10 lượt, điểm cao nhất/mới nhất, công bố ngay/sau đóng đề, quyền AI.
+- Giao bài: lớp cùng năm/khối, câu đã duyệt từ một hoặc nhiều chủ đề và mức độ của cùng môn/khối, lịch mở/đóng theo giờ Việt Nam, 1–180 phút, 1–10 lượt, điểm cao nhất/mới nhất, công bố ngay/sau đóng đề, quyền AI. Công bố ngay vẫn chờ học sinh dùng hết lượt mới mở đáp án. Có thể gia hạn, đóng sớm (nộp luôn bài đang làm) và hủy bài chưa ai làm.
 - Báo cáo: chưa làm/đang làm/đã nộp, xem snapshot bài đã nộp, xuất CSV, học sinh chưa hiểu, phản ánh AI và usage theo ngày UTC.
 
 Giáo viên chỉ thấy Lớp học/Ngân hàng/Bài đã giao, thao tác theo phân công môn/khối/lớp hiện tại. Backend kiểm tra lại quyền ở mỗi thao tác, gồm xuất báo cáo; khóa hoặc thu hồi phân công có hiệu lực khi thao tác tiếp. DB chạy trên luồng nền để cửa sổ tiếp tục phản hồi; chặn gửi trùng khi đang xử lý. Form dài cuộn được, Save/Cancel luôn hiện, hỗ trợ Tab và Ctrl+Enter.
 
-Mỗi database phục vụ một trường; một học sinh thuộc tối đa một lớp/năm học. Ghi danh năm mới giữ năm cũ. Chưa có chuyển lớp giữa năm hoặc tự động lên lớp. CLI `manage_school.py` vẫn dùng được; mật khẩu nhập bằng lời nhắc ẩn.
+Mỗi database phục vụ một trường; một học sinh thuộc tối đa một lớp/năm học. Ghi danh năm mới giữ năm cũ. Chưa có tự động lên lớp. CLI `manage_school.py` vẫn dùng được; mật khẩu nhập bằng lời nhắc ẩn.
 
 ## Chạy web học viên và worker
 
@@ -73,9 +74,9 @@ python run_student_web.py --migrate
 
 Mở [web học viên](http://localhost:8501). Launcher chạy Streamlit và worker tự nộp khi hết giờ, mặc định chỉ lắng nghe localhost. `run_school_web.py` là tên lệnh tương thích cũ và cũng chỉ chạy web học viên. Nếu chạy Streamlit riêng, phải chạy thêm `python web_app/deadline_worker.py`; `--once` xử lý một lượt deadline.
 
-Đăng ký/đăng nhập học viên, tự luyện, Bài được giao, Ôn tập và lịch sử giữ nguyên. Bài mới lưu câu trả lời/vị trí/deadline trong MySQL; tải lại có thể cần đăng nhập lại rồi tiếp tục bài đã lưu. Bài tự luyện khôi phục giữ đúng trang kết quả sau khi nộp. Worker xử lý hết giờ độc lập trình duyệt; đáp án muộn bị từ chối. Bài cũ trong session trước migration có đường hoàn thành cũ.
+Đăng ký/đăng nhập học viên, tự luyện, Bài được giao, Ôn tập và lịch sử giữ nguyên. Bài mới lưu câu trả lời/vị trí/deadline trong MySQL; tải lại trang vẫn giữ đăng nhập (tối đa 4 giờ, đăng xuất hoặc đổi mật khẩu thì hết hiệu lực) và tiếp tục bài đã lưu. Bài tự luyện khôi phục giữ đúng trang kết quả sau khi nộp. Worker xử lý hết giờ độc lập trình duyệt; đáp án muộn bị từ chối. Bài cũ trong session trước migration có đường hoàn thành cũ.
 
-Bài theo lớp tuân thủ lớp/lịch/lượt thi; trước giờ công bố không lộ điểm/đáp án/lời giải. Câu và thứ tự lựa chọn giữ snapshot độc lập với sửa ngân hàng. Trang chủ/lịch sử cũ thống kê tự luyện; bài theo lớp có kết quả riêng ở Bài được giao. Ôn tập có câu sai/bỏ trống, đánh dấu chưa hiểu/đã hiểu, luyện chủ đề từ câu đã duyệt và thống kê lượt trả lời (gồm luyện lại, không phải mức độ thành thạo).
+Bài theo lớp tuân thủ lớp/lịch/lượt thi; trước giờ công bố không lộ điểm/đáp án/lời giải. Câu và thứ tự lựa chọn giữ snapshot độc lập với sửa ngân hàng. Trang chủ báo bài được giao và bài đang làm dở; phần thống kê và Lịch sử chỉ tính tự luyện, bài theo lớp có kết quả riêng ở Bài được giao. Câu của bài đang mở không xuất hiện trong tự luyện. Ôn tập có câu sai/bỏ trống, đánh dấu chưa hiểu/đã hiểu, luyện chủ đề từ câu đã duyệt và thống kê lượt trả lời (gồm luyện lại, không phải mức độ thành thạo).
 
 ## OpenAI
 

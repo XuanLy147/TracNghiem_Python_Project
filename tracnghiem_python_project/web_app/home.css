@@ -138,4 +138,9 @@
  .home-results .home-score {min-width:70px;}.home-results tbody tr:first-child {background:transparent;}
  .home-empty p {font-size:16px;}
 }
+@media(max-width:640px) {
+ .st-key-home_account {flex-wrap:wrap;}.st-key-home_account>[data-testid="stElementContainer"]:first-child {flex:0 0 100%!important;width:100%!important;}
+ .st-key-home_work {padding:20px;}.st-key-home_work [data-testid="stHorizontalBlock"] {flex-direction:column;align-items:stretch;gap:8px;}
+ .st-key-home_work [data-testid="stHorizontalBlock"]>[data-testid="stColumn"] {width:100%!important;flex:auto!important;}
+}
 @media(prefers-reduced-motion:reduce) {.st-key-home_shell * {transition:none!important;}.st-key-home_action button:hover [data-testid="stIconMaterial"] {transform:none!important;}}

@@ -7,6 +7,7 @@ from contextlib import closing
 from pathlib import Path
 import os
 import re
+import subprocess
 import sys
 import unittest
 from unittest.mock import patch
@@ -978,6 +979,15 @@ class MySQLWorkflowTests(unittest.TestCase):
         self.assertIsNotNone(student_sessions.restore(token))
         desktop.save_student(student_id, username, "Đổi tên thôi", "Reset1234")
         self.assertIsNone(student_sessions.restore(token))
+
+    def test_command_scripts_print_vietnamese_to_a_redirected_output(self):
+        from shared.db import DB_CONFIG
+        root = Path(__file__).resolve().parents[1]
+        environment = {**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0", "DB_NAME": DB_CONFIG["database"], "PYTHONPATH": str(root)}
+        for command in (["database/migrate_web.py"], ["database/migrate_school.py"], ["database/migrate_learning.py"], ["shared/db.py"], ["manage_school.py", "--help"]):
+            result = subprocess.run([sys.executable, "-B", *command], cwd=root, env=environment, capture_output=True, encoding="utf-8")
+            self.assertEqual(result.returncode, 0, (command, result.stderr[-300:]))
+            self.assertRegex(result.stdout, "[ạảấầậắếềệốồộớờứừựđĐ]")
 
     def test_learning_draft_and_cross_grade_scope(self):
         admin, teacher, _, subject, classroom, topic, _, _ = self.learning_fixture()

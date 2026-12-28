@@ -28,5 +28,6 @@ def migrate():
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     migrate()
     print("Đã sẵn sàng dữ liệu giáo viên, năm học, lớp và phân công. Tài khoản/bài làm cũ được giữ nguyên.")

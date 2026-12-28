@@ -1,6 +1,7 @@
 """MySQL connections shared by the web and desktop applications."""
 import logging
 import os
+import sys
 import mysql.connector
 from mysql.connector import Error
 
@@ -32,45 +33,8 @@ def get_connection():
         return None
 
 
-def fetch_data(query, params=None):
-    connection = get_connection()
-    if connection is None:
-        return []
-    cursor = None
-    try:
-        cursor = connection.cursor(dictionary=True)
-        cursor.execute(query, params or ())
-        return cursor.fetchall()
-    except Error:
-        logger.error("Không thể đọc dữ liệu MySQL.")
-        return []
-    finally:
-        if cursor is not None:
-            cursor.close()
-        connection.close()
-
-
-def execute_query(query, params=None):
-    connection = get_connection()
-    if connection is None:
-        return False
-    cursor = None
-    try:
-        cursor = connection.cursor()
-        cursor.execute(query, params or ())
-        connection.commit()
-        return True
-    except Error:
-        connection.rollback()
-        logger.error("Không thể cập nhật dữ liệu MySQL.")
-        return False
-    finally:
-        if cursor is not None:
-            cursor.close()
-        connection.close()
-
-
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     connection = get_connection()
     print("Kết nối thành công." if connection else "Không thể kết nối MySQL. Kiểm tra cấu hình DB_*.")
     if connection:

@@ -30,11 +30,11 @@ Hỗ trợ làm bài trắc nghiệm và học từ kết quả; quản lý họ
 ## Capabilities and Constraints
 
 - Giao diện học viên tiếng Việt; desktop/mobile quan trọng ngang nhau. Đăng nhập A chia đôi, trang chủ C điều hướng trái/banner xanh, thi B từng câu với Trước/Sau/bảng số câu/đếm ngược/tự nộp, lịch sử A chi tiết trang riêng là lựa chọn người dùng trước đó, được giữ khi đổi kiến trúc quản trị.
-- Học viên tự luyện theo môn/độ khó/số câu, hoặc nhận bài theo lớp. Tiến độ, deadline và thứ tự đáp án lưu MySQL; cần đăng nhập lại sau tải trang trong một số trường hợp. Snapshot giữ bản đã làm, chống nộp trùng; worker nền nộp hết giờ.
+- Học viên tự luyện theo môn/độ khó/số câu, hoặc nhận bài theo lớp. Tiến độ, deadline và thứ tự đáp án lưu MySQL; tải lại trang vẫn giữ đăng nhập tối đa 4 giờ. Snapshot giữ bản đã làm, chống nộp trùng; worker nền nộp hết giờ.
 - Local có quản lý học sinh (bcrypt, sửa giữ mật khẩu, không xóa lịch sử đã có), giáo viên/năm học/lớp6–12/xếp lớp/phân công. Excel học sinh có xem trước ẩn mật khẩu, kiểm tra dòng và giao dịch nguyên khối.
 - Ngân hàng môn/khối/chương/chủ đề, lời giải/nguồn, nháp/duyệt/phiên bản. Câu đã giao giữ snapshot khi sửa ngân hàng. Câu cũ không tự đoán khối; sao chép cần chọn chủ đề và bổ sung lời giải. Local cũng có thêm/sửa/nhập Excel ngân hàng tự luyện cũ.
-- Giao bài theo lớp: mở/đóng, 1–180 phút, 1–10 lượt, điểm cao nhất/mới nhất, công bố ngay/sau đóng, bật AI theo đề. Mỗi thao tác kiểm tra tài khoản/quyền hiện tại; giáo viên quản lý bài trong phạm vi còn được phân công. Có báo cáo, CSV, nhu cầu giải thích và phản ánh AI.
-- Một trường/database, một lớp/học sinh/năm học, giữ ghi danh năm cũ. Chưa có chuyển lớp giữa năm hoặc tự động lên lớp.
+- Giao bài theo lớp từ nhiều chủ đề/mức độ cùng môn và khối: mở/đóng, gia hạn, đóng sớm, hủy khi chưa ai làm, 1–180 phút, 1–10 lượt, điểm cao nhất/mới nhất, công bố ngay/sau đóng, bật AI theo đề. Mỗi thao tác kiểm tra tài khoản/quyền hiện tại; giáo viên quản lý bài trong phạm vi còn được phân công. Có báo cáo, CSV, nhu cầu giải thích và phản ánh AI.
+- Một trường/database, một lớp/học sinh/năm học, giữ ghi danh năm cũ. Chuyển lớp giữa năm giữ điểm cũ trong báo cáo lớp cũ. Chưa có tự động lên lớp.
 - Ôn câu sai/bỏ trống, lưu/chưa hiểu/đã hiểu, luyện chủ đề tối đa5 câu từ ngân hàng đã duyệt. Tiến bộ đếm lượt trả lời gồm lặp lại, không diễn giải thành chứng nhận thành thạo.
 - Người dùng chọn OpenAI. Bộ kết nối có cache riêng, hạn mức ngày/yêu cầu/token, lỗi/phục hồi lượt treo và phản ánh. Kiểm tra đang làm không mở AI; luyện chủ đề chỉ gợi ý; giải thích sau nộp còn chịu thời điểm công bố. Chưa có API key/model thật hoặc kiểm chứng chất lượng lời giải; chưa chọn môn thí điểm.
 - Web quản trị `/Nha_Truong` cũ chỉ còn thông báo sử dụng desktop và quay về học viên. Không có đăng nhập hoặc form quản trị trên web.
