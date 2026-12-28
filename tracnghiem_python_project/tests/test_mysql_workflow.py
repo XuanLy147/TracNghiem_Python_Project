@@ -11,7 +11,6 @@ import sys
 import unittest
 from unittest.mock import patch
 from uuid import uuid4
-from mysql.connector import IntegrityError
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "web_app"))
@@ -325,12 +324,12 @@ class MySQLWorkflowTests(unittest.TestCase):
         valid = [subject, 'EASY', 'Câu Excel local', 'Một', 'Hai', 'Ba', 'Bốn', 'B']
         invalid_fk = [2_147_483_647, *valid[1:]]
         before = len(desktop.legacy_questions(subject))
-        with self.assertRaises(IntegrityError):
+        with self.assertRaisesRegex(ValueError, 'Dòng 3: không có môn học mã 2147483647'):
             desktop.import_legacy(workbook([valid, invalid_fk]))
         self.assertEqual(len(desktop.legacy_questions(subject)), before)
         with self.assertRaises(school.AccessDenied):
             DesktopService(self.teacher(admin)).import_legacy(workbook([valid]))
-        self.assertEqual(desktop.import_legacy(workbook([valid])), 1)
+        self.assertEqual(desktop.import_legacy(workbook([valid]))['created'], 1)
         self.assertEqual(len(desktop.legacy_questions(subject)), before+1)
         with self.assertRaises(ValueError):
             desktop.import_legacy(workbook([[subject,'EASY','=1+1',*valid[3:]]]))
@@ -661,6 +660,74 @@ class MySQLWorkflowTests(unittest.TestCase):
             school.reset_teacher_password(admin, teacher.account_id, "Reset1234")
             self.assertIsNotNone(authenticate(username, "Reset1234"))
             self.assertIsNotNone(school.authenticate_account("teacher", teacher.username, "Reset1234"))
+
+    def test_long_emoji_options_are_stored_without_truncation(self):
+        _, teacher, _, _, _, topic, _, _ = self.learning_fixture()
+        options = [chr(0x1F600 + i) * 4990 for i in range(4)]
+        learning.create_question(teacher, topic, "Câu có lựa chọn dài", options, 0, "EASY", "Lời giải")
+        self.assertEqual(learning.bank_questions(teacher, topic)[0]["options"], options)
+
+    def test_migration_widens_an_old_options_column(self):
+        self.execute("ALTER TABLE school_questions MODIFY options_json TEXT NOT NULL")
+        migrate_learning()
+        with closing(connect()) as connection, closing(connection.cursor()) as cursor:
+            cursor.execute("SELECT DATA_TYPE,IS_NULLABLE FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='school_questions' AND column_name='options_json'")
+            self.assertEqual(cursor.fetchone(), ("longtext", "NO"))
+
+    def test_connection_rejects_values_that_do_not_fit(self):
+        with self.assertRaises(Error):
+            self.execute("INSERT INTO subjects(subject_name) VALUES(%s)", ("x" * 101,))
+
+    def excel(self, *rows, headers=("subject_id", "difficulty_level", "question_content", "option_a", "option_b", "option_c", "option_d", "correct_option")):
+        from io import BytesIO
+        from openpyxl import Workbook
+        book, stream = Workbook(), BytesIO()
+        for row in ([headers] if headers else []) + list(rows):
+            book.active.append(list(row))
+        book.save(stream)
+        return stream.getvalue()
+
+    def test_practice_import_reads_numbers_and_skips_duplicates(self):
+        from admin_app.services import DesktopService
+        desktop, subject = DesktopService(self.school_admin()), self.bank()
+        rows = [(subject, "easy", "5 - 5 = ?", 0, 1, 2.5, " 10 ", "a"), (subject, "EASY", "Câu hỏi 0", "Một", "Hai", "Ba", "Bốn", "B")]
+        result = desktop.import_legacy(self.excel(*rows, rows[0]))
+        self.assertEqual((result["created"], result["skipped"], sum(result["subjects"].values())), (1, 2, 1))
+        saved = desktop.legacy_questions(subject)[0]
+        self.assertEqual([saved["option_" + k] for k in "abcd"], ["0", "1", "2.5", "10"])
+        self.assertEqual((saved["difficulty_level"], saved["correct_option"]), ("EASY", "A"))
+        again = desktop.import_legacy(self.excel(*rows))
+        self.assertEqual((again["created"], again["skipped"], again["subjects"]), (0, 2, {}))
+
+    def test_practice_import_names_the_row_and_the_problem(self):
+        from datetime import datetime
+        from admin_app.services import DesktopService
+        desktop, subject = DesktopService(self.school_admin()), self.bank()
+        good = [subject, "EASY", "Câu mới", "1", "2", "3", "4", "A"]
+        def row(index, value):
+            return [*good[:index], value, *good[index + 1:]]
+        for changed, message in ((row(5, None), "Dòng 3: ô option_c đang trống"), (row(0, 999999), "Dòng 3: không có môn học mã 999999"),
+                                 (row(0, "Toán"), "Dòng 3: subject_id"), (row(1, "VERY HARD"), "Dòng 3: difficulty_level"),
+                                 (row(3, datetime(2026, 1, 2)), "Dòng 3: ô option_a.*Text"), (row(3, True), "Dòng 3: ô option_a.*Text"),
+                                 (row(4, "1"), "Dòng 3: Bốn lựa chọn cần khác nhau"), (row(7, "E"), "Dòng 3: đáp án đúng"),
+                                 (row(2, "=1+1"), "Dòng 3: .*công thức"), (good[:4], "Dòng 3: ô option_b đang trống")):
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                desktop.import_legacy(self.excel(good, changed))
+        with self.assertRaisesRegex(ValueError, "Tệp chưa có dữ liệu"):
+            desktop.import_legacy(self.excel(headers=None))
+        with self.assertRaisesRegex(ValueError, "Tệp chưa có câu hỏi"):
+            desktop.import_legacy(self.excel())
+        self.assertEqual(len(desktop.legacy_questions(subject)), 3)
+
+    def test_options_must_differ_and_are_saved_trimmed(self):
+        from admin_app.services import DesktopService
+        admin, teacher, _, subject, _, topic, _, _ = self.learning_fixture()
+        desktop = DesktopService(admin)
+        with self.assertRaisesRegex(ValueError, "Bốn lựa chọn cần khác nhau"):
+            learning.create_question(teacher, topic, "Trùng", ["1", " 1 ", "2", "3"], 0, "EASY", "Lời giải")
+        learning.create_question(teacher, topic, "Phân biệt hoa thường", ["A", "a", "B", "b"], 0, "EASY", "Lời giải")
+        desktop.save_legacy_question(subject, None, "Có khoảng trắng", [" x ", "y", "z ", "t"], 0, "EASY")
+        self.assertEqual([desktop.legacy_questions(subject)[0]["option_" + k] for k in "abcd"], ["x", "y", "z", "t"])
 
     def test_learning_draft_and_cross_grade_scope(self):
         admin, teacher, _, subject, classroom, topic, _, _ = self.learning_fixture()

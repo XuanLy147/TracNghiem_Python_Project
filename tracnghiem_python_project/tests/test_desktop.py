@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from admin_app.services import DesktopService, login, local_time, student_template, VN
+from admin_app.services import DesktopService, login, local_time, student_template, whole_number, VN
 from admin_app.ui.desktop import DesktopApp, staff_destinations
 from admin_app.ui.widgets import Form
 from shared import school
@@ -55,6 +55,26 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(args[6:],(2700,2,'latest','after_close',False))
         with self.assertRaises(ValueError):
             local_time('01/11/2026')
+
+    def test_start_year_must_be_a_number(self):
+        self.assertEqual(whole_number(' 2026 ', 'Năm bắt đầu cần là số, ví dụ 2026.'), 2026)
+        with self.assertRaisesRegex(ValueError, 'Năm bắt đầu cần là số, ví dụ 2026'):
+            whole_number('2026-2027', 'Năm bắt đầu cần là số, ví dụ 2026.')
+
+    def test_missing_record_message_is_shown_but_internal_lookup_errors_are_not(self):
+        self.run_tk('''import time, tkinter as tk
+from unittest.mock import patch
+from admin_app.ui.desktop import DesktopApp
+root=tk.Tk(); root.withdraw(); app=DesktopApp(root)
+for error, shown in ((LookupError('Không tìm thấy giáo viên.'),True),(KeyError('internal_key'),False)):
+    def work(): raise error
+    with patch('admin_app.ui.desktop.messagebox') as box:
+        app.run(work,lambda _:None)
+        while app.pending: app.poll(); time.sleep(.01)
+        text=str(box.mock_calls)
+        assert (str(error) in text)==shown and 'internal_key' not in text, text
+app.close()
+''')
 
     def test_student_template_has_only_contract_columns_and_no_password_rows(self):
         from openpyxl import load_workbook

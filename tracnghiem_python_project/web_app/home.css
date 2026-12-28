@@ -25,6 +25,10 @@
 .st-key-home_account [data-testid="stCaptionContainer"] p {font-size:20px;overflow-wrap:anywhere;color:#526078;}
 .st-key-home_account button {min-height:60px;justify-content:flex-start;padding:16px 8px;border:0;border-top:1px solid #e2e7ef;border-radius:0;background:#fff;color:#526078;gap:20px;}
 .st-key-home_account button p {font-size:20px;}
+.st-key-home_account [data-testid="stPageLink"],.st-key-home_account [data-testid="stElementContainer"]:has([data-testid="stPageLink"]) {width:100%!important;}
+.st-key-home_account [data-testid="stPageLink"] a {width:100%;min-height:48px;padding:10px 8px;border-radius:8px;gap:20px;}
+.st-key-home_account [data-testid="stPageLink"] p {font-size:20px;color:#526078;}.st-key-home_account [data-testid="stPageLink"] [data-testid="stIconMaterial"] {font-size:24px;color:#526078;}
+.st-key-home_account {gap:12px!important;}
 .st-key-home_main {padding:64px 38px 40px 42px;gap:0!important;max-width:1520px;margin:0 auto;}
 .home-heading h1 {font-size:40px;font-weight:700;line-height:1.2;letter-spacing:-.025em;margin:0 0 10px;padding:0;overflow-wrap:anywhere;}
 .home-heading p {font-size:20px;line-height:1.5;margin:0;color:#526078;}
@@ -103,6 +107,8 @@
  .st-key-home_account [data-testid="stCaptionContainer"] {padding:0;}.st-key-home_account [data-testid="stCaptionContainer"] p {font-size:14px;}
  .home-account-name {padding:0;font-size:14px;gap:8px;}.home-person-icon {width:20px;height:24px;}
  .st-key-home_account button {min-height:44px;padding:6px 0;border:0;gap:6px;}.st-key-home_account button p {font-size:14px;}
+ .st-key-home_account [data-testid="stElementContainer"]:has([data-testid="stPageLink"]) {width:auto!important;}
+ .st-key-home_account [data-testid="stPageLink"] a {min-height:44px;padding:6px 0;gap:6px;}.st-key-home_account [data-testid="stPageLink"] p {font-size:14px;}.st-key-home_account [data-testid="stPageLink"] [data-testid="stIconMaterial"] {font-size:18px;}
  .st-key-home_main {padding:28px 20px 32px;}.home-heading h1 {font-size:28px;line-height:1.25;}.home-heading p {font-size:16px;}
  .st-key-home_action {margin-top:26px;padding:24px;min-height:0;}.st-key-home_action [data-testid="stHorizontalBlock"] {flex-direction:column;gap:22px;}
  .st-key-home_action [data-testid="stColumn"] {width:100%!important;flex:auto!important;}

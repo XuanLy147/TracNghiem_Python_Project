@@ -96,4 +96,10 @@ progress::-webkit-progress-bar {background:#e5e9f0;}progress::-webkit-progress-v
  [class*="st-key-matrix_"] [data-testid="stColumn"] {width:auto!important;min-width:0!important;flex:1 1 0!important;}
  [class*="st-key-matrix_"] h3 {font-size:16px;}.st-key-setup {padding:20px 16px;}
 }
+@media(min-width:768px) and (max-width:1023px) {
+ .st-key-mobile_matrix,.st-key-mobile_submit {display:block;}.st-key-desktop_matrix {display:none;}
+ .st-key-exam_layout>[data-testid="stHorizontalBlock"],.st-key-exam_layout>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"] {display:flex;flex-direction:column;gap:0;}
+ .st-key-exam_layout>[data-testid="stHorizontalBlock"]>[data-testid="stColumn"],.st-key-exam_layout>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"]>[data-testid="stColumn"] {width:100%!important;flex:1 1 100%!important;}
+ .st-key-exam_layout [data-testid="stColumn"]:has(.st-key-desktop_matrix) {display:none;}.st-key-question_panel {min-height:0;}
+}
 @media(prefers-reduced-motion:reduce) {.stApp * {transition:none!important;scroll-behavior:auto!important;}}
