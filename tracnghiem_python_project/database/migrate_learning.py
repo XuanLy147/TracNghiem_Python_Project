@@ -29,6 +29,7 @@ def migrate():
                 if statement.strip():
                     cursor.execute(statement)
             _upgrade_column(cursor, "school_questions", "options_json", "longtext", "LONGTEXT NOT NULL")
+            _upgrade_column(cursor, "school_assignments", "difficulty", "enum('EASY','MEDIUM','HARD','MIXED')", "ENUM('EASY','MEDIUM','HARD','MIXED') NOT NULL")
             connection.commit()
         finally:
             cursor.close()

@@ -123,6 +123,20 @@ class DesktopService:
         subjects = school.allowed_subjects(self.actor)
         return [(s, school.grades_for_subject(self.actor, s['subject_id'])) for s in subjects]
 
+    def publish_options(self, subject_id, grade, topics, difficulty):
+        """Approved questions of the chosen topics (difficulty None = every level) and the classes that may receive them."""
+        if not topics:
+            raise ValueError('Chọn ít nhất một chủ đề.')
+        questions = [dict(q, label=f"#{q['question_id']} · {repository.DIFFICULTIES[q['difficulty']]} · {topic['topic_name']} · {' '.join(q['question_text'].split())}")
+                     for topic in topics for q in learning.bank_questions(self.actor, topic['topic_id'])
+                     if q['state'] == 'approved' and difficulty in (None, q['difficulty'])]
+        classes = [c for c in school.classes_for(self.actor) if c['grade'] == grade]
+        if not self.admin:
+            classes = [c for c in classes if any(t['subject_id'] == subject_id for t in school.teaching_for(self.actor, c['class_id']))]
+        if not questions or not classes:
+            raise ValueError('Cần câu hỏi đã duyệt và lớp phù hợp được phân công.')
+        return questions, classes
+
     def publish(self, title, classes, questions, opens, closes, minutes, attempts, score, release, ai):
         try:
             minutes, attempts = int(minutes), int(attempts)

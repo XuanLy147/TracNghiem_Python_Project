@@ -216,8 +216,8 @@ def publish_assignment(actor, title, class_ids, question_ids, opens_at, closes_a
         if len(rows) != len(question_ids) or any(row["state"] != "approved" for row in rows.values()):
             raise ValueError("Chỉ được giao câu hỏi đã duyệt và còn tồn tại.")
         first = rows[question_ids[0]]
-        if any((r["subject_id"], r["grade"], r["difficulty"]) != (first["subject_id"], first["grade"], first["difficulty"]) for r in rows.values()):
-            raise ValueError("Các câu hỏi trong một bài cần cùng môn, khối và mức độ.")
+        if any((r["subject_id"], r["grade"]) != (first["subject_id"], first["grade"]) for r in rows.values()):
+            raise ValueError("Các câu hỏi trong một bài cần cùng môn và khối.")
         _subject_scope(cursor, actor, first["subject_id"], first["grade"])
         year = None
         for class_id in class_ids:
@@ -235,7 +235,7 @@ def publish_assignment(actor, title, class_ids, question_ids, opens_at, closes_a
                       "topic_id": q["topic_id"], "topic_name": q["topic_name"], "chapter_name": q["chapter_name"],
                       "grade": q["grade"], "revision": q["revision"], "code": ""} for q in (rows[i] for i in question_ids)]
         cursor.execute("""INSERT INTO school_assignments(title,subject_id,grade,difficulty,questions_snapshot,opens_at,closes_at,duration_seconds,max_attempts,score_policy,release_policy,ai_enabled,creator_teacher_id,creator_admin_id)
-            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""", (title, first["subject_id"], first["grade"], first["difficulty"],
+            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""", (title, first["subject_id"], first["grade"], first["difficulty"] if len({r["difficulty"] for r in rows.values()}) == 1 else "MIXED",
             json.dumps(questions, ensure_ascii=False), opens_at, closes_at, duration_seconds, max_attempts, score_policy, release_policy, ai_enabled,
             actor.account_id if actor.role is Role.TEACHER else None, actor.account_id if actor.role is Role.ADMIN else None))
         assignment_id = cursor.lastrowid

@@ -732,20 +732,12 @@ class DesktopApp:
             if not topics:
                 raise ValueError('Chưa có chủ đề cho môn/khối này.')
             form.destroy()
-            chooser=self.form('Chọn chủ đề và mức độ',lambda v,f:self.publish_questions(subject_id,grade,v,f),'Chọn câu hỏi')
-            chooser.field('topic','Chương · Chủ đề',options=[(r['topic_id'],r['chapter_name']+' · '+r['topic_name']) for r in topics])
-            chooser.field('difficulty','Mức độ',options=list(repository.DIFFICULTIES.items()))
+            chooser=self.form('Chọn chủ đề và mức độ',lambda v,f:self.publish_questions(subject_id,grade,[r for r in topics if r['topic_id'] in v['topics']],v['difficulty'],f),'Chọn câu hỏi')
+            chooser.field('topics','Chương · Chủ đề (giữ Ctrl để chọn nhiều)',[topics[0]['topic_id']],multiple=True,options=[(r['topic_id'],r['chapter_name']+' · '+r['topic_name']) for r in topics])
+            chooser.field('difficulty','Mức độ',options=[(None,'Tất cả mức độ'),*repository.DIFFICULTIES.items()])
         self.run(lambda:learning.topics(self.actor,subject_id,grade),render,form)
 
-    def publish_questions(self,subject_id,grade,values,chooser):
-        def work():
-            questions=[q for q in learning.bank_questions(self.actor,values['topic']) if q['state']=='approved' and q['difficulty']==values['difficulty']]
-            classes=[c for c in school.classes_for(self.actor) if c['grade']==grade]
-            if not self.service.admin:
-                classes=[c for c in classes if any(t['subject_id']==subject_id for t in school.teaching_for(self.actor,c['class_id']))]
-            if not questions or not classes:
-                raise ValueError('Cần câu hỏi đã duyệt và lớp phù hợp được phân công.')
-            return questions,classes
+    def publish_questions(self,subject_id,grade,topics,difficulty,chooser):
         def render(data):
             chooser.destroy()
             questions,classes=data
@@ -755,7 +747,7 @@ class DesktopApp:
             form=self.form('Giao bài cho lớp',submit,'Giao bài','Giữ Ctrl/Shift để chọn nhiều dòng. Chọn các lớp cùng năm học. Ngày giờ theo Việt Nam (UTC+7). Khi công bố trước giờ đóng, học sinh nộp sớm có thể chia sẻ đáp án; với bài kiểm tra, nên chọn Sau giờ đóng bài.')
             form.field('title','Tên bài')
             form.field('classes','Lớp được giao',multiple=True,options=[(c['class_id'],c['class_name']+' · '+year_name(c)) for c in classes])
-            form.field('questions','Câu hỏi đã duyệt',value=[q['question_id'] for q in questions[:10]],multiple=True,options=[(q['question_id'],f"#{q['question_id']} · {q['question_text']}") for q in questions])
+            form.field('questions','Câu hỏi đã duyệt',value=[q['question_id'] for q in questions[:10]],multiple=True,options=[(q['question_id'],q['label']) for q in questions])
             form.field('opens','Mở bài — YYYY-MM-DD HH:MM',now.strftime('%Y-%m-%d %H:%M'))
             form.field('closes','Đóng bài — YYYY-MM-DD HH:MM',(now+timedelta(days=7)).strftime('%Y-%m-%d %H:%M'))
             form.field('minutes','Thời lượng (1–180 phút)','45')
@@ -763,7 +755,7 @@ class DesktopApp:
             form.field('score','Cách lấy điểm',options=[('best','Điểm cao nhất'),('latest','Lượt nộp cuối cùng')])
             form.field('release','Công bố điểm và lời giải',options=[('after_close','Sau giờ đóng bài'),('immediate','Ngay khi học sinh dùng hết lượt')])
             form.field('ai','Cho phép AI sau khi công bố',False,boolean=True)
-        self.run(work,render,chooser)
+        self.run(lambda:self.service.publish_options(subject_id,grade,topics,difficulty),render,chooser)
 
     def open_report(self,row):
         self.header(row['title'],'Báo cáo trong phạm vi được phân công; điểm theo chính sách đã chọn của đề.')

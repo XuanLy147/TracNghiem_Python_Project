@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS school_assignments (
     title VARCHAR(150) NOT NULL,
     subject_id INT NOT NULL,
     grade TINYINT UNSIGNED NOT NULL,
-    difficulty ENUM('EASY','MEDIUM','HARD') NOT NULL,
+    difficulty ENUM('EASY','MEDIUM','HARD','MIXED') NOT NULL,
     questions_snapshot LONGTEXT NOT NULL,
     opens_at DOUBLE NOT NULL,
     closes_at DOUBLE NOT NULL,

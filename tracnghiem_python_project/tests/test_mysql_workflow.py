@@ -900,8 +900,8 @@ class MySQLWorkflowTests(unittest.TestCase):
                 learning.publish_assignment(teacher, "Sai khối", [classroom], [questions[0], seventh], 900, 2000, 120)
 
     def test_migration_adds_the_mixed_level_to_an_old_table(self):
-        self.execute("DELETE FROM assignment_classes WHERE assignment_id IN (SELECT assignment_id FROM school_assignments WHERE difficulty NOT IN ('EASY','MEDIUM','HARD'))")
-        self.execute("ALTER IGNORE TABLE school_assignments MODIFY difficulty ENUM('EASY','MEDIUM','HARD') NOT NULL")
+        self.execute("UPDATE school_assignments SET difficulty='HARD' WHERE difficulty NOT IN ('EASY','MEDIUM')")
+        self.execute("ALTER TABLE school_assignments MODIFY difficulty ENUM('EASY','MEDIUM','HARD') NOT NULL")
         migrate_learning()
         with closing(connect()) as connection, closing(connection.cursor()) as cursor:
             cursor.execute("SELECT COLUMN_TYPE FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='school_assignments' AND column_name='difficulty'")
