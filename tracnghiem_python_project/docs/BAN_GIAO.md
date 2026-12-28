@@ -4,9 +4,13 @@ Cập nhật: 2026-12-28. **Đọc file này trước**, rồi mở [KE_HOACH_SU
 
 ## Đang ở đâu
 
-- **Đã xong cả 23 Task (0–22)**, sửa đủ 26 lỗi, trên nhánh `sua-loi-2026-12`. Chưa gộp vào `main`, chưa push, chưa tạo PR.
+- **Đã xong cả 23 Task (0–22)**, sửa đủ 26 lỗi, trên nhánh `sua-loi-2026-12`. Đã tạo PR vào `main`, chưa gộp.
 - 130 test đạt (kể cả test MySQL và chạy với bcrypt thật). Luồng trên database trống đạt: seed → migration hai lần → đổi mật khẩu admin → tạo lớp → giao bài → làm, nộp → báo cáo → chuyển lớp.
 - Chưa có người thứ hai review; phần review cuối do chính người sửa làm.
+
+## Xung đột với `main` trên GitHub
+
+Nhánh này tách từ `d0b6a16`. `main` trên GitHub đã có thêm 23 commit của nhóm (đến `abf12ea`), gồm ôn tập flashcard, hình nền, footer, sửa màn thi/lịch sử và 1000 câu hỏi mẫu. **Phải gộp hai bên và giữ các chức năng đó trước khi merge**, rồi chạy lại toàn bộ test.
 
 ## Việc người dùng cần làm
 
@@ -91,7 +95,7 @@ Mốc hiện tại: 130 test đều đạt (trước khi sửa là 70). Làm xon
 ## Cách làm việc với người dùng
 
 - Trả lời tiếng Việt, thân mật, ngắn gọn.
-- **Không bật cửa sổ app hay chụp màn hình khi họ đang dùng máy.** Lần trước cửa sổ kiểm thử đã hiện lên lúc họ chơi game. Cần xem desktop thì hỏi trước. Bộ test có 2 test Tk hiện cửa sổ trong chốc lát.
+- **Không bật cửa sổ app hay chụp màn hình khi họ đang dùng máy.** Cần xem desktop thì hỏi trước. Bộ test có 2 test Tk hiện cửa sổ trong chốc lát.
 - Kiểm tra web bằng trình duyệt trong app, dùng cổng riêng, xong thì tắt.
 - Hỏi trước khi commit lần đầu, push, xóa file không phải mình tạo, hoặc đụng database thật.
 
