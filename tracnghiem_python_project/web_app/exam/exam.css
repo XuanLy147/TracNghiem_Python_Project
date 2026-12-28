@@ -48,6 +48,7 @@ progress::-webkit-progress-bar {background:#e5e9f0;}progress::-webkit-progress-v
 .st-key-question_panel [role="radiogroup"] p {padding-left:40px;}
 .st-key-question_panel [role="radiogroup"] p::first-letter {float:left;background:#e9edf4;border-radius:50%;padding:5px 9px;margin-left:-40px;margin-right:8px;font-weight:600;line-height:20px;}
 .st-key-question_panel [role="radiogroup"] label:has(input:checked) p::first-letter {background:#dce8ff;color:#2563eb;}
+.plain-text {white-space:pre-wrap;overflow-wrap:anywhere;}
 .st-key-question_navigation {margin-top:64px;}
 .st-key-question_navigation [data-testid="stColumn"]:last-child [data-testid="stButton"] {display:flex;justify-content:flex-end;}
 .st-key-question_navigation button {min-width:146px;}

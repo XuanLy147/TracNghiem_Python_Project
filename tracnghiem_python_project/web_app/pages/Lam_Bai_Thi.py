@@ -4,6 +4,7 @@ from html import escape
 import os
 import streamlit as st
 from auth import navigation, require_student
+from plain_text import literal_label, plain_html
 from exam.engine import create_attempt, freeze_attempt, remaining_seconds
 from repository import DIFFICULTIES, Error, load_questions, question_count, save_submission, subjects
 
@@ -116,12 +117,12 @@ def show_result(result):
     for index, detail in enumerate(result["details"]):
         status = "Đúng" if detail["is_correct"] else "Chưa trả lời" if detail["choice"] is None else "Sai"
         with st.expander(f"Câu {index + 1} · {status}"):
-            st.write(detail["text"])
+            st.html(plain_html(detail["text"]))
             if detail.get("code"):
                 st.code(detail["code"], language="python")
             choice = detail["choice"]
-            st.write("Bạn chọn: " + (detail["options"][choice] if choice is not None else "Chưa trả lời"))
-            st.write("Đáp án đúng: " + detail["options"][detail["correct"]])
+            st.html(plain_html("Bạn chọn: " + (detail["options"][choice] if choice is not None else "Chưa trả lời")))
+            st.html(plain_html("Đáp án đúng: " + detail["options"][detail["correct"]]))
     if st.button("Làm bài mới", type="primary"):
         del st.session_state.exam_attempt
         st.session_state.exam_current = 0
@@ -213,7 +214,7 @@ with st.container(key="exam_layout"):
     with question_col:
         with st.container(border=True, key="question_panel"):
             st.html(f'<div class="question-number">Câu {current + 1}<span> / {total}</span></div>')
-            st.markdown("## " + question["text"])
+            st.html(plain_html(question["text"], "h2"))
             if question.get("code"):
                 st.code(question["code"], language="python")
             widget_key = f"answer_v2_{attempt['id']}_{current}"
@@ -221,7 +222,7 @@ with st.container(key="exam_layout"):
             if widget_key not in st.session_state or st.session_state[widget_key] != attempt["answers"][current]:
                 st.session_state[widget_key] = attempt["answers"][current]
             st.radio("Chọn một đáp án", range(4), index=None,
-                     format_func=lambda i: f"{chr(65 + i)} {question['options'][i]}",
+                     format_func=lambda i: f"{chr(65 + i)} {literal_label(question['options'][i])}",
                      key=widget_key, on_change=choose_answer, args=(current, widget_key),
                      label_visibility="collapsed", width="stretch")
             with st.container(key="question_navigation"):

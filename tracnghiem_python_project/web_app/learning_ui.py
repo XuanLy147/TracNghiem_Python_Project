@@ -12,6 +12,7 @@ from auth import navigation
 from history_ui import answer_markup, parse_attempt_id
 from home_ui import score_text
 import learning_repository as learning
+from plain_text import literal_label, plain_html
 import repository
 from school_ui import heading, school_layout, stamp, recovery_navigation
 from shared import school
@@ -74,9 +75,9 @@ def result_answers(result, prefix, student=None, run=None):
                 order = item.get("original_labels_in_display_order")
                 if order and order != list("ABCD") and re.search(r"\b[A-D]\b", item["explanation"]):
                     st.caption("Nếu lời giải nhắc ký hiệu đề gốc: " + "; ".join(f"{old} ở đề gốc là {chr(65 + i)} ở lượt này" for i, old in enumerate(order)) + ".")
-                st.write(item["explanation"])
+                st.html(plain_html(item["explanation"]))
                 if item.get("source_reference"):
-                    st.caption("Nguồn: " + item["source_reference"])
+                    st.caption("Nguồn: " + literal_label(item["source_reference"]))
             if student and run:
                 mark = marks.get((run["id"], index), {})
                 a, b, c = st.columns(3)
@@ -189,13 +190,13 @@ def render_run(student, run_id):
             with st.container(border=True, key="question_panel"):
                 q = run["questions"][current]
                 st.html(f'<div class="question-number">Câu {current + 1}<span> / {total}</span></div>')
-                st.markdown("## " + q["text"])
+                st.html(plain_html(q["text"], "h2"))
                 if q.get("code"):
                     st.code(q["code"])
                 key = f"durable_answer_{run_id}_{current}"
                 value = pending["answer"] if pending and pending["index"] == current else run["answers"][current]
                 st.session_state[key] = value
-                st.radio("Chọn một đáp án", range(4), index=None, format_func=lambda i: chr(65 + i) + " " + q["options"][i],
+                st.radio("Chọn một đáp án", range(4), index=None, format_func=lambda i: chr(65 + i) + " " + literal_label(q["options"][i]),
                          key=key, on_change=_answer_changed, args=(student["student_id"], run_id, current, key), label_visibility="collapsed", width="stretch")
                 with st.container(key="question_navigation"):
                     previous, following = st.columns(2)
@@ -374,8 +375,8 @@ def render_study(student):
                     st.info("Hoàn thành bài được giao có chủ đề để theo dõi tiến bộ tại đây.")
                 st.caption("Thống kê số lượt trả lời trong các bài đã được công bố, gồm cả các lần luyện lại.")
                 for topic in progress:
-                    st.subheader(topic["topic_name"])
-                    st.caption(f"{topic['subject_name']} · Khối {topic['grade']} · {topic['chapter_name']}")
+                    st.subheader(literal_label(topic["topic_name"]))
+                    st.caption(literal_label(f"{topic['subject_name']} · Khối {topic['grade']} · {topic['chapter_name']}"))
                     st.progress(topic["correct"] / topic["answered"], text=f"{topic['correct']}/{topic['answered']} lượt trả lời đúng")
                     if st.button("Luyện chủ đề này", key=f"practice_topic_{topic['topic_id']}", type="primary"):
                         run = learning.start_topic_practice(student["student_id"], topic["topic_id"])
@@ -389,8 +390,8 @@ def render_study(student):
                 return
             st.caption(f"{len(items)} câu cần xem lại")
             for item in items:
-                with st.expander(item["question"]["text"][:120], key=f"study_{item['run_id']}_{item['index']}"):
-                    st.caption(item["title"] + " · " + item["subject_name"])
+                with st.expander(literal_label(" ".join(item["question"]["text"].split())[:120]), key=f"study_{item['run_id']}_{item['index']}"):
+                    st.caption(literal_label(item["title"] + " · " + item["subject_name"]))
                     st.html(answer_markup(item["question"]))
                     if st.button("Mở bài và lời giải", key=f"study_open_{item['run_id']}_{item['index']}"):
                         st.query_params["run"] = item["run_id"]

@@ -81,6 +81,24 @@ class SchoolUITests(unittest.TestCase):
             save_answer.assert_called_once_with(42, "a" * 32, 0, 2)
             self.assertEqual(app.radio[0].value, 2)
 
+    def test_exam_and_review_show_markdown_characters_literally(self):
+        run = dict(id="a" * 32, assignment_id=10, status="active", title="Bài của lớp", subject_name="Toán", difficulty="EASY",
+                   questions=[dict(text="Tính 2*3*4 và <b>", options=["8*pi*2", "4", "5", "6"])], answers=[None], current=0,
+                   started_at=time.time(), deadline=time.time() + 1200, release_at=time.time() + 2000, ai_enabled=False,
+                   practice_mode=False, result=None, score=None, attempts_left=1)
+        with patch("learning_repository.schema_ready", return_value=True), patch("learning_repository.student_assignments", return_value=[self.assignment_row()]), \
+             patch("learning_repository.get_run", return_value=run):
+            app = self.student_page().run()
+        self.assertFalse(app.exception)
+        self.assertIn("Tính 2*3*4 và &lt;b&gt;", " ".join(element.proto.body for element in app.get("html")))
+        self.assertEqual(app.radio[0].options[0], r"A 8\*pi\*2")
+        detail = dict(text="Hai", options=["1", "2", "3", "4"], choice=None, correct=1, explanation="Vì 2*3*4\n= 24", source_reference="Sách *A*")
+        result = dict(subject_name="Toán", score=0, correct=0, total=1, unanswered=1, details=[detail])
+        app = AppTest.from_string("from learning_ui import result_answers\nresult_answers(" + repr(result) + ", 'x')").run()
+        self.assertFalse(app.exception)
+        self.assertIn("Vì 2*3*4\n= 24", " ".join(element.proto.body for element in app.get("html")))
+        self.assertTrue(any(r"Sách \*A\*" in c.value for c in app.caption))
+
     def test_unreleased_submission_exposes_no_score_or_correct_answer(self):
         run = dict(id="a" * 32, assignment_id=10, status="submitted", title="Bài của lớp", questions=[], answers=[],
                    result=None, release_at=time.time() + 2000, ai_enabled=False, practice_mode=False, score=None, attempts_left=0)
