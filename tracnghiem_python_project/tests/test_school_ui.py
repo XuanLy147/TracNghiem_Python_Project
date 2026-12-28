@@ -62,6 +62,26 @@ class SchoolUITests(unittest.TestCase):
                     closes_at=time.time() + 2000, duration_seconds=1200, max_attempts=1, completed_count=0,
                     release_policy="after_close", last_run_id="a" * 32)
 
+    def attempts(self, *scores):
+        rows = [dict(run_id=chr(97 + i) * 32, number=i + 1, status="submitted", submitted_at=1000, score=s) for i, s in enumerate(scores)]
+        best = max((r for r in rows if r["score"] is not None), key=lambda r: r["score"], default={"run_id": None, "score": None})
+        return dict(score_policy="best", official_run_id=best["run_id"], official_score=best["score"], attempts=rows)
+
+    def test_student_opens_official_attempt_first_and_can_switch(self):
+        def get_run(student_id, run_id):
+            return dict(id=run_id, status="submitted", result=None, score=10 if run_id[0] == "a" else 0, release_at=time.time() + 2000)
+        row = {**self.assignment_row(), "completed_count": 2, "max_attempts": 3, "release_policy": "immediate", "last_run_id": "b" * 32}
+        with patch("learning_repository.schema_ready", return_value=True), patch("learning_repository.student_assignments", return_value=[row]), \
+             patch("learning_repository.get_run", side_effect=get_run), patch("learning_repository.assignment_attempts", return_value=self.attempts(10, 0)):
+            app = self.student_page().run()
+            self.assertFalse(app.exception)
+            self.assertTrue(any("Điểm chính thức: 10,0 / 10" in m.value and "cao nhất" in m.value for m in app.markdown))
+            self.assertTrue(any("10,0 / 10" in i.value for i in app.info))
+            picker = next(s for s in app.selectbox if s.label == "Xem lượt")
+            self.assertEqual(picker.value, "a" * 32)
+            picker.set_value("b" * 32).run()
+            self.assertTrue(any("0,0 / 10" in i.value and "10,0" not in i.value for i in app.info))
+
     def test_active_assignment_focuses_exam_and_saves_only_selected_answer(self):
         run = dict(id="a" * 32, assignment_id=10, status="active", title="Bài của lớp", subject_name="Toán", difficulty="EASY",
                    questions=[dict(text="Hai cộng ba?", options=["3", "4", "5", "6"])], answers=[None], current=0,
@@ -105,7 +125,7 @@ class SchoolUITests(unittest.TestCase):
         row = self.assignment_row()
         row["completed_count"] = 1
         with patch("learning_repository.schema_ready", return_value=True), patch("learning_repository.student_assignments", return_value=[row]), \
-             patch("learning_repository.get_run", return_value=run):
+             patch("learning_repository.get_run", return_value=run), patch("learning_repository.assignment_attempts", return_value=self.attempts(None)):
             app = self.student_page().run()
         self.assertFalse(app.exception)
         self.assertTrue(any("công bố" in i.value for i in app.info))
@@ -118,7 +138,7 @@ class SchoolUITests(unittest.TestCase):
                    result=None, release_at=time.time() + 2000, ai_enabled=False, practice_mode=False, score=6.67, attempts_left=1)
         row = {**self.assignment_row(), "completed_count": 1, "max_attempts": 2, "release_policy": "immediate"}
         with patch("learning_repository.schema_ready", return_value=True), patch("learning_repository.student_assignments", return_value=[row]), \
-             patch("learning_repository.get_run", return_value=run):
+             patch("learning_repository.get_run", return_value=run), patch("learning_repository.assignment_attempts", return_value=self.attempts(6.67)):
             app = self.student_page().run()
         self.assertFalse(app.exception)
         self.assertTrue(any("Bạn được 6,67 / 10" in i.value and "hết lượt" in i.value for i in app.info))

@@ -276,6 +276,25 @@ def _assignment_changed():
     st.query_params["bai"] = str(st.session_state.student_assignment)
 
 
+def _show_attempts(student, row):
+    """Official score first, then any submitted attempt the student chooses."""
+    seen = learning.assignment_attempts(student["student_id"], row["assignment_id"])
+    submitted = {a["run_id"]: a for a in seen["attempts"] if a["status"] == "submitted"}
+    if not submitted:
+        return
+    if row["max_attempts"] > 1 and seen["official_score"] is not None:
+        rule = "lấy điểm cao nhất" if seen["score_policy"] == "best" else "lấy điểm lượt nộp cuối"
+        st.markdown(f"**Điểm chính thức: {score_text(seen['official_score'])}** · {rule}")
+    chosen = seen["official_run_id"] or list(submitted)[-1]
+    if len(submitted) > 1:
+        def label(run_id):
+            attempt = submitted[run_id]
+            return f"Lượt {attempt['number']} · " + (score_text(attempt["score"]) if attempt["score"] is not None else "Chưa công bố điểm") + (" · điểm chính thức" if run_id == seen["official_run_id"] else "")
+        # The count in the key returns the choice to the official attempt after each new submission.
+        chosen = st.selectbox("Xem lượt", list(submitted), index=list(submitted).index(chosen), format_func=label, key=f"attempt_{row['assignment_id']}_{len(submitted)}")
+    render_run(student, chosen)
+
+
 def render_assignments(student):
     try:
         if not _ready():
@@ -314,8 +333,8 @@ def render_assignments(student):
                         st.session_state.assignment_overview = False
                         st.query_params["bai"] = str(selected)
                         st.rerun()
-                else:
-                    render_run(student, run_id)
+            if row["completed_count"]:
+                _show_attempts(student, row)
             now = time.time()
             if row["completed_count"] < row["max_attempts"] and row["opens_at"] <= now < row["closes_at"]:
                 if run_id is None or learning.get_run(student["student_id"], run_id)["status"] == "submitted":

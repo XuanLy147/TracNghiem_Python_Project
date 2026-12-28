@@ -457,6 +457,30 @@ def student_assignments(student_id):
         return cursor.fetchall()
 
 
+def _official(completed, policy):
+    """The one attempt that counts, from submitted rows in start order; ties go to the earlier attempt."""
+    if not completed:
+        return None
+    return max(completed, key=lambda r: r["score"]) if policy == "best" else completed[-1]
+
+
+def assignment_attempts(student_id, assignment_id):
+    with legacy.transaction() as (_, cursor):
+        _student(cursor, student_id)
+        now = time.time()
+        assignment = _student_assignment(cursor, student_id, assignment_id)
+        _settle_student(cursor, student_id, now)
+        cursor.execute("SELECT run_id,status,score,submitted_at FROM exam_sessions WHERE student_id=%s AND assignment_id=%s ORDER BY session_id", (student_id, assignment_id))
+        rows = cursor.fetchall()
+        completed = [r for r in rows if r["status"] == "submitted"]
+        visible = assignment["release_policy"] == "immediate" or _is_released(assignment, len(completed), now)
+        official = _official(completed, assignment["score_policy"]) if visible else None
+        return {"score_policy": assignment["score_policy"], "official_run_id": official["run_id"] if official else None,
+                "official_score": float(official["score"]) if official else None,
+                "attempts": [{**r, "number": number, "score": float(r["score"]) if visible and r["status"] == "submitted" else None}
+                             for number, r in enumerate(rows, 1)]}
+
+
 def assignment_report(actor, assignment_id):
     with legacy.transaction() as (_, cursor):
         _staff(cursor, actor)
@@ -472,7 +496,7 @@ def assignment_report(actor, assignment_id):
         for pupil in roster:
             owned = [r for r in runs if r["student_id"] == pupil["student_id"]]
             completed = [r for r in owned if r["status"] == "submitted"]
-            selected = (max(completed, key=lambda r: r["score"]) if assignment["score_policy"] == "best" else completed[-1]) if completed else None
+            selected = _official(completed, assignment["score_policy"])
             pupil.update(status="Đang làm" if any(r["status"] == "active" for r in owned) else "Đã nộp" if completed else "Chưa làm",
                          completed_count=len(completed), score=float(selected["score"]) if selected else None, run_id=selected["run_id"] if selected else None)
         return {"assignment": {k: assignment[k] for k in ("assignment_id", "title", "subject_name", "grade", "opens_at", "closes_at", "score_policy", "max_attempts")}, "students": roster}

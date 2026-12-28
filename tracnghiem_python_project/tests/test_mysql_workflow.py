@@ -499,6 +499,42 @@ class MySQLWorkflowTests(unittest.TestCase):
         with patch("learning_repository.time.time", return_value=3001):
             self.assertEqual(learning.practice_question_count(subject, "EASY"), 3)
 
+    def two_attempts(self, policy, release="immediate"):
+        """First attempt fully correct, second left blank."""
+        _, teacher, student_id, _, _, _, _, assignment = self.learning_fixture(release=release, max_attempts=2, score_policy=policy)
+        first = learning.start_assignment(student_id, assignment)
+        for index, answer in enumerate(self.correct_answers(first["id"])):
+            learning.save_answer(student_id, first["id"], index, answer)
+        learning.submit_run(student_id, first["id"])
+        second = learning.start_assignment(student_id, assignment)
+        learning.submit_run(student_id, second["id"])
+        return teacher, student_id, assignment, first["id"], second["id"]
+
+    def test_student_sees_same_official_score_as_teacher(self):
+        with patch("learning_repository.time.time", return_value=1000):
+            for policy, score, chosen in (("best", 10, 0), ("latest", 0, 1)):
+                teacher, student_id, assignment, *runs = self.two_attempts(policy)
+                seen = learning.assignment_attempts(student_id, assignment)
+                self.assertEqual(seen["score_policy"], policy)
+                self.assertEqual(seen["official_score"], score)
+                self.assertEqual(seen["official_run_id"], runs[chosen])
+                self.assertEqual([a["score"] for a in seen["attempts"]], [10, 0])
+                self.assertEqual([a["number"] for a in seen["attempts"]], [1, 2])
+                self.assertEqual(learning.assignment_report(teacher, assignment)["students"][0]["score"], score)
+
+    def test_attempt_list_hides_scores_before_release_and_from_strangers(self):
+        stranger, _ = self.register()
+        with patch("learning_repository.time.time", return_value=1000):
+            _, student_id, assignment, *_ = self.two_attempts("best", release="after_close")
+            seen = learning.assignment_attempts(student_id, assignment)
+            self.assertEqual([a["score"] for a in seen["attempts"]], [None, None])
+            self.assertIsNone(seen["official_score"])
+            self.assertIsNone(seen["official_run_id"])
+            with self.assertRaises(school.AccessDenied):
+                learning.assignment_attempts(stranger, assignment)
+        with patch("learning_repository.time.time", return_value=2000):
+            self.assertEqual(learning.assignment_attempts(student_id, assignment)["official_score"], 10)
+
     def test_learning_draft_and_cross_grade_scope(self):
         admin, teacher, _, subject, classroom, topic, _, _ = self.learning_fixture()
         draft = learning.create_question(teacher, topic, "Chưa duyệt", ["A", "B", "C", "D"], 0, "EASY", "Lời giải")
